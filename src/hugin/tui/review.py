@@ -753,6 +753,13 @@ class HuginScreen(Screen):
         background: $panel;
     }
 
+    #draft-counts {
+        height: 1;
+        color: $text-muted;
+        padding: 0 1;
+        margin-top: 1;
+    }
+
     #search-bar:focus {
         border: tall $accent;
     }
@@ -825,6 +832,7 @@ class HuginScreen(Screen):
         with Horizontal(id="review-container"):
             with Vertical(id="post-list-panel"):
                 yield Input(placeholder="/ to search", id="search-bar")
+                yield Static("", id="draft-counts")
                 table = PostTable(id="post-table", cursor_type="row", zebra_stripes=True)
                 yield table
 
@@ -862,6 +870,7 @@ class HuginScreen(Screen):
 
         self._build_incoming_index()
         self._update_engine_label()
+        self._update_draft_counts()
 
         # Restore last selected post
         last = get_last_post(self.state)
@@ -1061,6 +1070,18 @@ class HuginScreen(Screen):
         table.update_cell(key, "title", title)
         table.update_cell(key, "date", published)
         table.update_cell(key, "lastmod", modified)
+
+    def _update_draft_counts(self) -> None:
+        """Show how many of the listed posts are drafts and how many are published.
+
+        Counts cover the full list; during a search the table holds the filtered
+        subset, so the totals come from the base saved when the search opened.
+        """
+        posts = self._search_base if self._search_mode else self.posts
+        drafts = sum(1 for p in posts if p.metadata.get("draft"))
+        self.query_one("#draft-counts", Static).update(
+            f"Drafts: {drafts} · Published: {len(posts) - drafts}"
+        )
 
     # --- Sorting ---
 
@@ -2720,6 +2741,7 @@ class HuginScreen(Screen):
             # Remove from DataTable and update cursor
             table = self.query_one("#post-table", DataTable)
             table.remove_row(row_key)
+            self._update_draft_counts()
 
             filename = post.filename
             if self.posts:
@@ -2834,10 +2856,13 @@ class HuginScreen(Screen):
                 severity="error", timeout=8,
             )
             return
+        was_draft = bool(post.metadata.get("draft"))
         post.metadata = updated.metadata
         post.content = updated.content
         post.tags = list(updated.metadata.get("tags", []) or [])
         post.has_tags = bool(post.tags)
+        if was_draft != bool(post.metadata.get("draft")):
+            self._update_draft_counts()
         self.index.update_post(post, self.site.post_url)
         self._build_incoming_index()
         self._refresh_row(index)
@@ -3149,6 +3174,7 @@ class HuginScreen(Screen):
             key = f"search-{i}-{post.filename}"
             table.add_row(*self._row_cells(post), key=key)
             self._row_keys.append(key)
+        self._update_draft_counts()
         # Reset cursor to first row
         self.current_index = 0
         if self.posts:
