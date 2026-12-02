@@ -2161,6 +2161,7 @@ class HuginScreen(Screen):
                 field = self._featured_field(settings) if added else None
                 if field:
                     featured.show(post.path, field)
+            images.tidy_post(post.path)  # no runs of blank lines from WordPress in the editor
             before = _read_or_none(post.path)
             ran = False
             try:

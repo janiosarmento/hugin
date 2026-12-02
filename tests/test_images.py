@@ -588,3 +588,31 @@ def test_sync_tidies_only_the_posts_about_to_be_committed(tmp_path, monkeypatch)
         " M a.md", " D gone.md", "?? pic.png", "R  old.md -> a.md"])
     screen = SimpleNamespace(directory=tmp_path)
     assert HuginScreen._changed_posts(screen) == [tmp_path / "a.md"]
+
+
+def test_collapse_blank_lines_keeps_one_between_blocks():
+    text = (
+        "---\ntitle: kept\n\n\nsummary: kept\n---\n\n\n"
+        "First.\n\n\n\nSecond.\n\n\n"
+        "```\ncode\n\n\nmore code\n```\n\n\n"
+        "<pre class=\"x\">\nline\n\n\nline\n</pre>\n\n\n"
+        "Last.\n\n\n"
+    )
+    assert images.collapse_blank_lines(text) == (
+        "---\ntitle: kept\n\n\nsummary: kept\n---\n\n"
+        "First.\n\nSecond.\n\n"
+        "```\ncode\n\n\nmore code\n```\n\n"
+        "<pre class=\"x\">\nline\n\n\nline\n</pre>\n\n"
+        "Last.\n"
+    )
+
+
+def test_collapse_blank_lines_after_one_line_pre():
+    text = "<pre>a</pre>\n\n\nText.\n"
+    assert images.collapse_blank_lines(text) == "<pre>a</pre>\n\nText.\n"
+
+
+def test_tidy_post_collapses_blank_lines(blog):
+    post = _write_post(blog, "p.md", "Text.\n \n\t\n\nMore.")
+    assert images.tidy_post(post) and "Text.\n\nMore.\n" in post.read_text()
+    assert not images.tidy_post(post)

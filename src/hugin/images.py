@@ -446,15 +446,52 @@ def strip_trailing_spaces(text: str) -> str:
     return text[:start] + "\n".join(lines)
 
 
+_PRE_OPEN = re.compile(r"<pre[\s>]", re.IGNORECASE)
+_PRE_CLOSE = re.compile(r"</pre>", re.IGNORECASE)
+
+
+def collapse_blank_lines(text: str) -> str:
+    """`text` with no two blank lines in a row in the body; front matter untouched.
+
+    WordPress's block editor leaves runs of blank lines in imported posts.
+    Blank lines inside fenced code or an HTML <pre> are content and stay.
+    """
+    block = _yaml_front_matter(text)
+    if block:
+        newline = text.find("\n", block[1])
+        if newline == -1:
+            return text
+        start = newline + 1
+    else:
+        start = 0
+    lines = text[start:].split("\n")
+    kept: list[str] = []
+    in_fence = in_pre = False
+    for line in lines:
+        blank = not line.strip()
+        if blank and not (in_fence or in_pre) and kept and not kept[-1].strip():
+            continue
+        kept.append(line)
+        if _FENCE_LINE.match(line) and not in_pre:
+            in_fence = not in_fence
+        elif not in_fence:
+            opened = _PRE_OPEN.search(line)
+            if opened and not _PRE_CLOSE.search(line, opened.start()):
+                in_pre = True
+            elif in_pre and _PRE_CLOSE.search(line):
+                in_pre = False
+    return text[:start] + "\n".join(kept)
+
+
 def tidy_post(post_path: Path) -> bool:
-    """tidy_image_lines() and strip_trailing_spaces() on the post at `post_path`; whether it changed."""
+    """tidy_image_lines(), strip_trailing_spaces() and collapse_blank_lines() on the post; whether it changed."""
     from hugin.fsutil import atomic_write_text
 
     try:
         text = post_path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return False
-    clean = strip_trailing_spaces(tidy_image_lines(text))
+    clean = collapse_blank_lines(strip_trailing_spaces(tidy_image_lines(text)))
     if clean == text:
         return False
     atomic_write_text(post_path, clean)
