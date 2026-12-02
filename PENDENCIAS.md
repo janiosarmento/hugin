@@ -6,8 +6,8 @@ Como retomar numa sessão nova: ler este arquivo, `CLAUDE.md` e `PROJECT.md`, de
 
 ## Retomar do zero
 
-- **Repositório do Hugin:** `~/projects/hugo-tagger` (branch `main`, sincronizado com `origin`, último commit `cff6fc5`).
-- **Ambiente:** `.venv` com Python 3.13. Testes: `.venv/bin/python -m pytest -q -p no:cacheprovider` (385 passando). Lint: `ruff check src/hugin tests` (limpo).
+- **Repositório do Hugin:** `~/projects/hugo-tagger` (branch `main`, sincronizado com `origin`, último commit `46bb7a3`).
+- **Ambiente:** `.venv` com Python 3.13. Testes: `.venv/bin/python -m pytest -q -p no:cacheprovider` (716 passando). Lint: `ruff check src/hugin tests` (limpo).
 - **Blog:** `~/projects/blogue-do-janio` (repositório separado). Diretórios de posts: `content/pt/post` e `content/en/post`. Último commit de keywords: `9c28e60`, já no remoto.
 - **Jano (dependência `secrets-resolver`):** `~/projects/jano`. Tag `v0.7.0` publicada no GitLab. O Hugin aponta para essa tag em `pyproject.toml`.
 - **Estado local (fora dos repositórios):** `~/.hugin/` (engines, perfis de links em `embeddings/*_kw.json`, estado em `state/`, log em `hugin.log`) e `~/.config/helix/` (`config.toml` com `evil = true`, `theme = "dark-synthwave"`, régua em 80 colunas; `languages.toml` com soft-wrap para Markdown).
@@ -138,5 +138,5 @@ O projeto deixou de usar o beads. Estes eram os itens abertos nele; o texto abai
 
 ## Estado do git ao salvar este arquivo
 
-- `hugo-tagger`: `main` sincronizado com `origin`. A pasta `.beads/` foi removida do repositório e do disco.
+- `hugo-tagger`: `main` sincronizado com `origin` (commit `46bb7a3`, contador de drafts/publicados no grid). A pasta `.beads/` foi removida do repositório e do disco.
 - Este arquivo (`PENDENCIAS.md`) não foi commitado.
