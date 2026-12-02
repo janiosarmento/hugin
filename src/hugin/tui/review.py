@@ -1057,7 +1057,12 @@ class HuginScreen(Screen):
     def _row_cells(self, post: Post) -> tuple:
         """Cells of a post-list row: status, title, published, modified."""
         title = post.metadata.get("title", post.filename)
-        cell = Text(f"[DRAFT] {title}", style="dim") if post.metadata.get("draft") else Text(title)
+        if post.metadata.get("draft"):
+            cell = Text(f"[DRAFT] {title}", style="dim")
+        elif future_lastmod.is_scheduled(post.metadata):
+            cell = Text(title, style="cyan")
+        else:
+            cell = Text(title)
         status = "—" if self.index.has_no_outgoing(post) else " "
         return status, cell, _day(post.metadata.get("date")), _day(post.metadata.get("lastmod"))
 

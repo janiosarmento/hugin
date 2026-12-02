@@ -82,6 +82,15 @@ def is_future(when: datetime, now: datetime | None = None) -> bool:
     return when > now
 
 
+def is_scheduled(metadata: dict, now: datetime | None = None) -> bool:
+    """Whether a post is scheduled: not a draft, with a publication date after `now`."""
+    if _draft(metadata):
+        return False
+    fields = {str(k).lower(): v for k, v in metadata.items()}
+    published = _first_date(fields, PUBLISH_KEYS)
+    return published is not None and is_future(published, now)
+
+
 def _instant(when: datetime) -> datetime:
     """`when` with a timezone; a naive one is local time."""
     return when if when.tzinfo else when.astimezone()

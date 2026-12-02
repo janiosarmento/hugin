@@ -204,3 +204,19 @@ def test_posts_without_both_dates_are_left_alone(tmp_path):
     _write(tmp_path, "no-date.md", "2026-11-01T10:00:00-03:00")
     (tmp_path / "no-lastmod.md").write_text("---\ntitle: x\ndate: 2026-12-10\n---\nBody.\n")
     assert future_lastmod.raise_to_publication(tmp_path) == []
+
+
+def test_a_published_post_with_a_future_date_is_scheduled():
+    assert future_lastmod.is_scheduled({"draft": False, "date": "2026-11-28T08:00:00-03:00"}, NOW)
+    assert future_lastmod.is_scheduled({"Date": datetime(2026, 11, 28, 8, 0)}, NOW)
+    assert future_lastmod.is_scheduled(
+        {"date": "2026-11-01", "publishDate": "2026-12-01"}, NOW
+    )
+
+
+def test_drafts_past_dates_and_missing_dates_are_not_scheduled():
+    assert not future_lastmod.is_scheduled({"draft": True, "date": "2027-01-01"}, NOW)
+    assert not future_lastmod.is_scheduled({"draft": "true", "date": "2027-01-01"}, NOW)
+    assert not future_lastmod.is_scheduled({"draft": False, "date": "2026-11-27T11:00:00-03:00"}, NOW)
+    assert not future_lastmod.is_scheduled({"date": "2026-11-27"}, NOW)
+    assert not future_lastmod.is_scheduled({"title": "No date"}, NOW)
