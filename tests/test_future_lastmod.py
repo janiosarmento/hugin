@@ -159,3 +159,48 @@ def test_stamp_adds_a_missing_lastmod_and_skips_text_without_front_matter():
     assert stamp_lastmod("---\ntitle: T\n---\nBody\n", when) == "---\ntitle: T\nlastmod: 2026-11-27T10:00:00\n---\nBody\n"
     assert stamp_lastmod("Just text\n", when) == "Just text\n"
     assert stamp_lastmod("---\nunclosed\n", when) == "---\nunclosed\n"
+
+
+# --- lastmod older than the publication date ---
+
+
+def _scheduled(folder, name, date, lastmod, draft="false", extra=""):
+    path = folder / name
+    path.write_text(f"---\ntitle: {path.stem}\ndate: {date}\n{extra}lastmod: {lastmod}\ndraft: {draft}\n---\nBody.\n")
+    return path
+
+
+def test_a_lastmod_older_than_the_publication_date_is_raised_to_it(tmp_path):
+    early = _scheduled(tmp_path, "early.md", "2026-12-10T08:00:00-03:00", "2026-12-02T15:00:00-03:00")
+    fine = _scheduled(tmp_path, "fine.md", "2026-11-01T08:00:00-03:00", "2026-11-20T10:00:00-03:00")
+    draft = _scheduled(tmp_path, "draft.md", "2026-12-10T08:00:00-03:00", "2026-12-02T15:00:00-03:00", draft="true")
+    fine_text, draft_text = fine.read_text(), draft.read_text()
+    assert future_lastmod.raise_to_publication(tmp_path) == [early]
+    assert "lastmod: 2026-12-10T08:00:00-03:00\n" in early.read_text()
+    assert "date: 2026-12-10T08:00:00-03:00\n" in early.read_text()
+    assert fine.read_text() == fine_text
+    assert draft.read_text() == draft_text
+
+
+def test_publish_date_wins_over_date_and_instants_are_compared(tmp_path):
+    # publishDate 11:00 UTC; lastmod 10:30 at UTC-3 is 13:30 UTC: after, so nothing moves
+    after = _scheduled(tmp_path, "after.md", "2026-12-20", "2026-12-10T10:30:00-03:00",
+                       extra="publishDate: 2026-12-10T11:00:00Z\n")
+    # lastmod 07:00 at UTC-3 is 10:00 UTC: before publishDate
+    before = _scheduled(tmp_path, "before.md", "2026-12-01", "2026-12-10T07:00:00-03:00",
+                        extra="publishDate: 2026-12-10T11:00:00Z\n")
+    assert future_lastmod.raise_to_publication(tmp_path) == [before]
+    assert "lastmod: 2026-12-10T11:00:00+00:00\n" in before.read_text()
+    assert "lastmod: 2026-12-10T10:30:00-03:00\n" in after.read_text()
+
+
+def test_a_scheduled_post_with_lastmod_up_to_its_date_does_not_block(tmp_path):
+    _scheduled(tmp_path, "scheduled.md", "2027-01-10T08:00:00-03:00", "2027-01-10T08:00:00-03:00")
+    late = _scheduled(tmp_path, "late.md", "2027-01-10T08:00:00-03:00", "2027-01-11T08:00:00-03:00")
+    assert _found(tmp_path) == [late]
+
+
+def test_posts_without_both_dates_are_left_alone(tmp_path):
+    _write(tmp_path, "no-date.md", "2026-11-01T10:00:00-03:00")
+    (tmp_path / "no-lastmod.md").write_text("---\ntitle: x\ndate: 2026-12-10\n---\nBody.\n")
+    assert future_lastmod.raise_to_publication(tmp_path) == []

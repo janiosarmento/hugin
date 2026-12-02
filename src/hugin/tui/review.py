@@ -3032,6 +3032,14 @@ class HuginScreen(Screen):
                 log_exception("strip draft-only fields")
         if stripped:
             self.notify(f"Removed draft-only fields (prompt, refactor_of, merged_from) from {stripped} published post(s)")
+        # A scheduled post edited before it goes out: it cannot change before it exists
+        try:
+            raised = future_lastmod.raise_to_publication(content)
+        except OSError:
+            raised = []
+            log_exception("raise lastmod to publication date")
+        if raised:
+            self.notify(f"Moved lastmod up to the publication date in {len(raised)} post(s)")
         self._adopt_inbox_images(images.posts_to_adopt(content, self._static_root()), confirm)
 
     def _changed_posts(self) -> list[Path]:
