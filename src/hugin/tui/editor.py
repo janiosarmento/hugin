@@ -15,6 +15,7 @@ from textual.widgets import (
     Footer,
     Input,
     Label,
+    Select,
     Static,
 )
 from hugin.tui.form import titled
@@ -108,6 +109,24 @@ INLINE_READONLY_FIELDS = ("lastmod",)
 TRANSLATION_KEY_FIELD = "translationKey"
 # Fields managed by other tools: show but don't edit here
 READONLY_FIELDS = ("tags",)
+# Picked from the site's category list (EditorScreen's categories), not typed
+CATEGORY_KEYS = ("categories", "category")
+
+
+def _category_key(meta: dict) -> str | None:
+    """The key holding the post's category, as written (categories, category, any case)."""
+    return next((k for k in meta if k.lower() in CATEGORY_KEYS), None)
+
+
+def _current_category(meta: dict) -> str | None:
+    """The post's category: the first entry when the field is a list."""
+    key = _category_key(meta)
+    value = meta.get(key) if key else None
+    if isinstance(value, list):
+        value = value[0] if value else None
+    if value is None:
+        return None
+    return str(value).strip() or None
 
 
 def _field_value(meta: dict, field_name: str):
@@ -257,10 +276,14 @@ class EditorScreen(Screen[bool]):
     }
     """
 
-    def __init__(self, post: Post, translation_key: bool = False) -> None:
+    def __init__(
+        self, post: Post, translation_key: bool = False, categories: list[str] | None = None,
+    ) -> None:
         super().__init__()
         self.post = post
         self._show_translation_key = translation_key
+        self._categories = list(categories or [])
+        self._category_select: Select | None = None
         self._field_inputs: dict[str, Input | Checkbox] = {}
         self._extra_fields: dict[str, str] = {}
         self._original_meta = dict(post.metadata)
@@ -313,6 +336,9 @@ class EditorScreen(Screen[bool]):
                                 parts.append(Button("\U000F00ED", id=f"pick-{field_name}"))
                             yield titled(field_name, *parts)
 
+                if self._categories:
+                    yield titled("category", self._build_category_select(meta))
+
                 # Read-only fields
                 for field_name in READONLY_FIELDS:
                     value = meta.get(field_name, "")
@@ -348,6 +374,57 @@ class EditorScreen(Screen[bool]):
 
         yield Footer()
 
+    def _build_category_select(self, meta: dict) -> Select:
+        current = _current_category(meta)
+        options = list(self._categories)
+        if current and current not in options:
+            options.insert(0, current)  # e.g. TBD, or a category since removed from the list
+        self._category_select = Select(
+            [(c, c) for c in options],
+            value=current if current else Select.NULL,
+            prompt="(none)",
+            id="field-category",
+        )
+        return self._category_select
+
+    def _selected_category(self) -> str | None:
+        select = self._category_select
+        if select is None or select.is_blank():
+            return None
+        return str(select.value)
+
+    def _set_category(self, meta: dict) -> None:
+        """Point the category picker at meta's category (after a raw edit)."""
+        select = self._category_select
+        if select is None:
+            return
+        current = _current_category(meta)
+        options = list(self._categories)
+        if current and current not in options:
+            options.insert(0, current)
+        select.set_options([(c, c) for c in options])
+        select.value = current if current else Select.NULL
+
+    def _apply_category(self, meta: dict) -> None:
+        """Write the picked category into meta, keeping the key's spelling and shape.
+
+        Untouched, the field stays exactly as written (a multi-category list survives).
+        """
+        if self._category_select is None:
+            return
+        picked = self._selected_category()
+        if picked == _current_category(meta):
+            return
+        key = _category_key(meta)
+        if picked is None:
+            if key:
+                del meta[key]
+            return
+        if key and not isinstance(meta[key], list):
+            meta[key] = picked
+        else:
+            meta[key or "categories"] = [picked]
+
     def _is_dirty(self) -> bool:
         """Check if anything has been modified."""
         if self._raw_mode:
@@ -360,6 +437,10 @@ class EditorScreen(Screen[bool]):
                     return True
             elif widget.value != _as_text(original):
                 return True
+
+        if self._category_select is not None and \
+                self._selected_category() != _current_category(self._original_meta):
+            return True
 
         try:
             body_editor = self.query_one("#body-editor", TextArea)
@@ -404,6 +485,7 @@ class EditorScreen(Screen[bool]):
                     widget.value = _as_bool(meta.get(field_name))
                 else:
                     widget.value = _as_text(meta.get(field_name))
+            self._set_category(meta)
             self.query_one("#body-editor", TextArea).load_text(parsed.content)
 
             raw_panel.display = False
@@ -485,6 +567,8 @@ class EditorScreen(Screen[bool]):
                     del new_meta[field_name]
                 continue
             new_meta[field_name] = value
+
+        self._apply_category(new_meta)
 
         # Get body content
         body_editor = self.query_one("#body-editor", TextArea)

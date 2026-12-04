@@ -50,7 +50,7 @@ from hugin.tui.images_screen import ImageConventionScreen
 from hugin.tui.placeholders_screen import PlaceholdersScreen
 from hugin import drafts_only, featured, future_lastmod, image_check, images, optimize, placeholders, resize, translation
 from hugin.drafts_only import merged_names
-from hugin.hugo import find_site_root
+from hugin.hugo import find_site_root, load_categories
 from hugin.project import ImagesSettings
 from hugin.tui.redirects_screen import ConfirmDeleteScreen, RedirectSuggestScreen, RedirectsScreen
 from hugin.tui.tag_manager import TagManagerScreen
@@ -2867,7 +2867,11 @@ class HuginScreen(Screen):
             self._update_detail_panel()
 
         self.app.push_screen(
-            EditorScreen(post=post, translation_key=translation.is_multilingual(self.directory)),
+            EditorScreen(
+                post=post,
+                translation_key=translation.is_multilingual(self.directory),
+                categories=load_categories(self.directory),
+            ),
             on_return,
         )
 
