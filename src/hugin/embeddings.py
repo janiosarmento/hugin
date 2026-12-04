@@ -5,13 +5,16 @@ import json
 import math
 import os
 import re
+import threading
 import unicodedata
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
 
 from hugin.engines import CONFIG_DIR
 from hugin.fsutil import atomic_write_text, quarantine
+from hugin.log import log_exception
 
 EMBEDDINGS_DIR = CONFIG_DIR / "embeddings"
 CACHE_VERSION = 6
@@ -163,6 +166,24 @@ def _local_snapshot(model_name: str) -> str | None:
     return str(path)
 
 
+@contextmanager
+def _native_stderr_silenced():
+    """Send native fd 2 to /dev/null: ONNX Runtime writes there, past sys.stderr.
+
+    While the Textual TUI is on screen, anything written to the terminal
+    would land on top of it.
+    """
+    stderr_fd = os.dup(2)
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(devnull, 2)
+    os.close(devnull)
+    try:
+        yield
+    finally:
+        os.dup2(stderr_fd, 2)
+        os.close(stderr_fd)
+
+
 class EmbeddingIndex:
     """Manages embeddings for a blog directory."""
 
@@ -180,6 +201,7 @@ class EmbeddingIndex:
         self._cache_path = _cache_path(self.posts_dir)
         self._keywords_path = _keywords_path(self.posts_dir)
         self._keywords: dict[str, str] = {}  # abs_path → keywords
+        self._loader: threading.Thread | None = None  # background model load, see preload()
 
     def _load_model(self, print_fn=print):
         """Load the sentence-transformers model with ONNX backend."""
@@ -210,6 +232,39 @@ class EmbeddingIndex:
                 "provider": "CPUExecutionProvider",
             },
         )
+
+    def preload(self) -> None:
+        """Load the model in a background thread, so startup does not wait for it.
+
+        Every method that needs the model waits for this load to finish.
+        """
+        if self._model is not None or self._loader is not None:
+            return
+        self._loader = threading.Thread(
+            target=self._background_load, name="embedding-model", daemon=True,
+        )
+        self._loader.start()
+
+    def _background_load(self) -> None:
+        try:
+            with _native_stderr_silenced():
+                self._load_model(print_fn=lambda *a, **k: None)
+        except Exception:
+            # model_available() loads again in the foreground, where the error surfaces
+            log_exception("embedding model: background load failed")
+
+    def model_available(self) -> bool:
+        """Whether the model can encode, waiting for a background load if one is running.
+
+        Without a load started (no preload(), no stale posts in build()) the
+        answer is False, as before preloading existed.
+        """
+        loader = self._loader
+        if loader is not None:
+            loader.join()
+            if self._model is None:
+                self._load_model(print_fn=lambda *a, **k: None)
+        return self._model is not None
 
     def _load_cache(self) -> None:
         """Load existing cache from disk."""
@@ -276,7 +331,6 @@ class EmbeddingIndex:
             url_fn: callable(metadata, filename) -> str (URL resolver)
             print_fn: callable for progress output
         """
-        self._load_model(print_fn)
         self._load_cache()
 
         cached = self._cache["posts"]
@@ -327,7 +381,8 @@ class EmbeddingIndex:
             print_fn(f"Embeddings up to date ({len(cached)} posts cached).")
             return
 
-        # Batch encode
+        # Batch encode: only now is the model needed (preload() covers the rest)
+        self._load_model(print_fn)
         print_fn(f"Building embeddings for {len(stale)} posts...")
         texts = []
         for i, (post, abs_path, mtime) in enumerate(stale):
@@ -362,25 +417,15 @@ class EmbeddingIndex:
 
         features = self._model.tokenize([text])
 
-        # Redirect native fd 2 (stderr) to /dev/null to suppress
-        # ONNX Runtime C-level warnings that bypass Python's sys.stderr
-        stderr_fd = os.dup(2)
-        devnull = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(devnull, 2)
-        os.close(devnull)
-        try:
-            with torch.no_grad():
-                out = self._model.forward(features)
-        finally:
-            os.dup2(stderr_fd, 2)
-            os.close(stderr_fd)
+        with _native_stderr_silenced(), torch.no_grad():
+            out = self._model.forward(features)
 
         embedding = out["sentence_embedding"][0].cpu().numpy()
         return embedding
 
     def update_post(self, post, url_fn) -> None:
         """Recompute embedding for a single post after modification."""
-        if self._model is None:
+        if not self.model_available():
             return
 
         abs_path = str(post.path.resolve())
@@ -457,7 +502,7 @@ class EmbeddingIndex:
 
     def set_link_keywords(self, post, url_fn, keywords: str) -> None:
         """Store LLM-generated link keywords and re-encode the post embedding."""
-        if self._model is None:
+        if not self.model_available():
             return
         cleaned = self._normalize_keywords(keywords)
         if not cleaned:
@@ -520,7 +565,7 @@ class EmbeddingIndex:
         """Absolute paths of cached posts, most similar to free `text` first."""
         if not text.strip():
             return []
-        if self._model is None:
+        if not self.model_available():
             self._load_model(print_fn=lambda *a, **k: None)
         query_vec = self._encode_single("query: " + text)
         qnorm = np.linalg.norm(query_vec)
@@ -559,7 +604,7 @@ class EmbeddingIndex:
         query_entry = cached.get(abs_path)
         if query_entry:
             query_vec = np.array(query_entry["embedding"])
-        elif self._model is not None:
+        elif self.model_available():
             # Draft or uncached post — compute embedding on the fly
             slug_url = post.filename.rsplit(".", 1)[0]
             link_keywords = self.get_link_keywords(post)

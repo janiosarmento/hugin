@@ -136,6 +136,7 @@ def main(
     if report:
         _show_report(posts, directory, index)
         return
+    index.preload()  # the TUI opens while the model loads
 
     state = load_state(directory)
 
@@ -183,6 +184,7 @@ def main(
                 summary_field=config.frontmatter.summary_field,
             )
             index.build(posts=posts, url_fn=site.post_url, print_fn=click.echo)
+            index.preload()
             continue
 
         break

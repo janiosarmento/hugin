@@ -7,7 +7,7 @@ Como retomar numa sessão nova: ler este arquivo, `CLAUDE.md` e `PROJECT.md`, de
 ## Retomar do zero
 
 - **Repositório do Hugin:** `~/projects/hugo-tagger` (branch `main`, sincronizado com `origin`, último commit de código `f9551b6`).
-- **Ambiente:** `.venv` com Python 3.13. Testes: `.venv/bin/python -m pytest -q -p no:cacheprovider` (726 passando). Lint: `ruff check src/hugin tests` (limpo).
+- **Ambiente:** `.venv` com Python 3.13. Testes: `.venv/bin/python -m pytest -q -p no:cacheprovider` (731 passando). Lint: `ruff check src/hugin tests` (limpo).
 - **Blog:** `~/projects/blogue-do-janio` (repositório separado). Diretórios de posts: `content/pt/post` e `content/en/post`. Último commit de keywords: `9c28e60`, já no remoto.
 - **Jano (dependência `secrets-resolver`):** `~/projects/jano`. Tag `v0.7.0` publicada no GitLab. O Hugin aponta para essa tag em `pyproject.toml`.
 - **Estado local (fora dos repositórios):** `~/.hugin/` (engines, perfis de links em `embeddings/*_kw.json`, estado em `state/`, log em `hugin.log`) e `~/.config/helix/` (`config.toml` com `evil = true`, `theme = "dark-synthwave"`, régua em 80 colunas; `languages.toml` com soft-wrap para Markdown).
@@ -17,7 +17,7 @@ Como retomar numa sessão nova: ler este arquivo, `CLAUDE.md` e `PROJECT.md`, de
 
 ### 0. Inicialização: o que ainda custa tempo
 - **Feito:** o modelo de embeddings roda no provider CPU, não no CoreML. Carga caiu de ~2,5s para ~0,6s; lote de 300 posts de 14s para 2,7s; um texto de 49ms para 9ms. Vetores iguais (diferença máxima 7e-5), o cache continua válido.
-- **Ainda resta (~1,6–2s):** `import sentence_transformers` (puxa `torch`). Com o cache em dia, o modelo não é necessário na partida; dá para carregá-lo numa thread enquanto a TUI abre. Exige que `update_post`, `set_link_keywords` e `find_similar` esperem a carga em vez de verificar `self._model is None`.
+- **Carga em segundo plano:** com o cache em dia, `build()` não carrega mais o modelo; `preload()` o carrega numa thread enquanto a TUI abre, e `model_available()` espera essa carga. Abertura até a TUI: ~2,9s → ~0,4s no jardinagem (874 posts). Se a carga em segundo plano falhar, o erro vai para `hugin.log` e a carga é refeita em primeiro plano no primeiro uso. **Validar no uso real:** nada escrito por cima da tela nos primeiros segundos; Outgoing logo ao abrir apenas espera.
 - **Modelo padrão:** era o `intfloat/multilingual-e5-large`, que não carregava em ONNX (`ReadExternalDataForTensor ... Not a directory` no `model.onnx_data`). O padrão agora é o `paraphrase-multilingual-MiniLM-L12-v2`.
 
 ### 1. Migração para Python 3.15 (bloqueada)

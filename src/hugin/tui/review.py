@@ -2078,7 +2078,7 @@ class HuginScreen(Screen):
             if suggested_lower in existing_lower or existing_lower in suggested_lower:
                 return True
 
-        if self.index._model is None:
+        if not self.index.model_available():
             return False
 
         suggested_vec = self.index._encode_single(suggested_title)
