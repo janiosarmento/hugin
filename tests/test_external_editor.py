@@ -31,6 +31,7 @@ class FakeScreen:
     _adopt_inbox_images = HuginScreen._adopt_inbox_images
     _image_settings = HuginScreen._image_settings
     _static_root = HuginScreen._static_root
+    _hugo_dir = HuginScreen._hugo_dir
     _base_url = HuginScreen._base_url
     _featured_field = HuginScreen._featured_field
     _take_featured = HuginScreen._take_featured
@@ -161,6 +162,23 @@ def test_typora_gets_its_keys_only_while_it_is_open(monkeypatch, tmp_path, image
     assert (tmp_path / "static/images/canetas").is_dir()
     assert post_path.read_text() == original
     assert screen.reloaded == [0]
+
+
+def test_typora_previews_from_assets_when_the_blog_keeps_its_images_there(monkeypatch, tmp_path):
+    from hugin.project import ImagesSettings, ProjectConfig
+
+    monkeypatch.setattr(review, "load_project", lambda d: ProjectConfig(
+        images=ImagesSettings("assets/images", "/images", "YYYY/MM")))
+    post_path = tmp_path / "post.md"
+    post_path.write_text("---\ntitle: T\ndate: 2026-11-22\n---\n![a](/images/2026/11/a.avif)\n")
+    monkeypatch.setenv("HUGIN_EDITOR", "open -W -n -a Typora")
+    seen = []
+    monkeypatch.setattr(review.subprocess, "run", lambda cmd, **k: seen.append(post_path.read_text()))
+
+    FakeScreen(post_path).action_external_editor()
+
+    assert f'typora-root-url: {tmp_path / "assets"}\n' in seen[0]
+    assert f'typora-copy-images-to: {tmp_path / "assets/images/2026/11"}\n' in seen[0]
 
 
 def test_typora_shows_the_featured_image_atop_the_body(monkeypatch, tmp_path, images_configured):

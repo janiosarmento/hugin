@@ -7,13 +7,18 @@ Como retomar numa sessão nova: ler este arquivo, `CLAUDE.md` e `PROJECT.md`, de
 ## Retomar do zero
 
 - **Repositório do Hugin:** `~/projects/hugo-tagger` (branch `main`, sincronizado com `origin`, último commit de código `f9551b6`).
-- **Ambiente:** `.venv` com Python 3.13. Testes: `.venv/bin/python -m pytest -q -p no:cacheprovider` (751 passando). Lint: `ruff check src/hugin tests` (limpo).
+- **Ambiente:** `.venv` com Python 3.13. Testes: `.venv/bin/python -m pytest -q -p no:cacheprovider` (756 passando). Lint: `ruff check src/hugin tests` (limpo).
 - **Blog:** `~/projects/blogue-do-janio` (repositório separado). Diretórios de posts: `content/pt/post` e `content/en/post`. Último commit de keywords: `9c28e60`, já no remoto.
 - **Jano (dependência `secrets-resolver`):** `~/projects/jano`. Tag `v0.7.0` publicada no GitLab. O Hugin aponta para essa tag em `pyproject.toml`.
 - **Estado local (fora dos repositórios):** `~/.hugin/` (engines, perfis de links em `embeddings/*_kw.json`, estado em `state/`, log em `hugin.log`) e `~/.config/helix/` (`config.toml` com `evil = true`, `theme = "dark-synthwave"`, régua em 80 colunas; `languages.toml` com soft-wrap para Markdown).
 - **Ferramentas:** `hugin` no PATH; `hx` (evil-helix 25.07.1); `$EDITOR` precisa estar exportado para o atalho `E` funcionar.
 
 ## Pendências do Hugin
+
+### Imagens em assets/ e quebras de linha em citações (feito em 2026-12-04)
+- **Raiz das imagens:** vinha sempre do `staticDir`. No blogue-do-janio as imagens ficam em `assets/images` (um render hook as serve), então o Typora não mostrava nenhuma imagem antiga e a imagem destacada aparecia quebrada. Agora a raiz vem do `[images] dir` confirmado, sem o caminho da URL (`images.site_folder`), e o `staticDir` só vale quando não há configuração. A detecção da primeira vez escolhe entre `staticDir` e `assetDir` a pasta que tem os arquivos que os posts citam. O blogue-do-janio passou a usar `dir = "assets/images"`.
+- **Quebras em blockquote:** `strip_trailing_spaces` tratava a linha `> ...` seguinte como bloco novo e apagava os dois espaços sem pôr a `\`. Na sincronização de 2026-12-04 (commit `38b98e7` do blog) isso apagou 28 quebras em 7 posts (poemas e cartas citados). Corrigido no Hugin e restaurado no blog (`b5c40b4`, ainda sem push).
+- **Validar no uso real:** abrir no Typora um post antigo com imagem destacada; colar uma imagem nova e conferir que ela vai para `assets/images/AAAA/MM`.
 
 ### translationKey em blogs multilíngues (feito em 2026-12-03)
 - **Onde entra:** ao voltar do editor externo; ao salvar no editor interno (campo ao lado do `slug`, só em blog multilíngue; vazio é preenchido); e na abertura, como rede de segurança, para os posts que chegaram sem chave (um commit local, não enviado; não roda com mudanças pendentes no repositório). Lógica em `src/hugin/translation.py`.

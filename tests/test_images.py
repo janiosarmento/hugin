@@ -79,6 +79,31 @@ def test_detect_root_level_images():
     assert found.convention == images.Convention("static", "", "")
 
 
+def test_detect_finds_images_kept_in_the_assets_folder(tmp_path):
+    # A render hook serves them from assets/; a .jpg link may name a file now .avif
+    (tmp_path / "assets/images/2026/11").mkdir(parents=True)
+    (tmp_path / "assets/images/2026/11/a.avif").write_bytes(b"")
+    (tmp_path / "assets/images/2026/11/b.webp").write_bytes(b"")
+    (tmp_path / "static/images").mkdir(parents=True)
+    (tmp_path / "static/images/icon.svg").write_bytes(b"")
+    posts = [_post(2, "![a](/images/2026/11/a.jpg)"), _post(1, thumbnail="/images/2026/11/b.webp")]
+    found = images.detect(posts, "static", site_root=tmp_path, asset_dir="assets")
+    assert found.convention == images.Convention("assets/images", "/images", "YYYY/MM")
+
+
+def test_detect_prefers_static_when_neither_folder_has_the_files(tmp_path):
+    found = images.detect([_post(1, "![a](/images/a.jpg)")], "static", site_root=tmp_path, asset_dir="assets")
+    assert found.convention.dir == "static/images"
+
+
+def test_site_folder_is_the_image_folder_without_its_link_path():
+    assert images.site_folder("assets/images", "/images") == "assets"
+    assert images.site_folder("static/wp-content/uploads", "/wp-content/uploads") == "static"
+    assert images.site_folder("static", "") == "static"
+    assert images.site_folder("static/media", "/images") is None
+    assert images.site_folder("images", "/images") is None
+
+
 # --- inbox references -----------------------------------------------------------------
 
 
@@ -381,6 +406,7 @@ class FakeScreen:
     _move_inbox_images = HuginScreen._move_inbox_images
     _image_settings = HuginScreen._image_settings
     _static_root = HuginScreen._static_root
+    _hugo_dir = HuginScreen._hugo_dir
     _base_url = HuginScreen._base_url
 
     def __init__(self, directory):
@@ -511,6 +537,25 @@ def test_trailing_spaces_leave_the_body_and_line_breaks_keep_rendering():
         "## Heading\nText.\n"
         "```\ncode\n```\n"
         "Last."
+    )
+
+
+def test_line_breaks_inside_a_blockquote_keep_rendering():
+    # A quoted poem or letter: the next "> " line continues the same paragraph
+    text = (
+        "> Roses are red,  \n> violets are blue.  \n>   indented reply  \n"
+        "> > nested  \n> > still nested  \n> back out  \n"
+        "> last line  \n\n"
+        "> - item  \n> - next  \n\n"
+        "> before a deeper quote  \n> > deeper\n"
+    )
+    assert images.strip_trailing_spaces(text) == (
+        "> Roses are red,\\\n> violets are blue.\\\n>   indented reply\n"
+        # a shallower "> " line is a lazy continuation of the nested paragraph
+        "> > nested\\\n> > still nested\\\n> back out\\\n"
+        "> last line\n\n"
+        "> - item\n> - next\n\n"
+        "> before a deeper quote\n> > deeper\n"
     )
 
 

@@ -234,12 +234,49 @@ def _split(path: str) -> tuple[str, str, str]:
     return "/".join(parts), "", ""
 
 
-def detect(posts, static_dir: str = "static", base_url: str = "", n: int = RECENT_POSTS) -> Detection | None:
+def site_folder(dir: str, url: str) -> str | None:
+    """The folder, relative to the site root, that serves the site's "/" for images.
+
+    "assets/images" linked as "/images" is served from "assets". None when the
+    folder does not end with the link path, so there is no such folder.
+    """
+    folder = dir.strip("/").split("/")
+    link = [p for p in url.strip("/").split("/") if p]
+    if link and folder[-len(link):] != link:
+        return None
+    rest = folder[:len(folder) - len(link)] if link else folder
+    return "/".join(rest) if rest else None
+
+
+def _found(site_root: Path, folder: str, path: str) -> bool:
+    """Whether the site path's file, or one with its name and another extension, is in `folder`."""
+    target = site_root / folder / unquote(path).lstrip("/")
+    if target.is_file():
+        return True
+    parent = target.parent
+    return parent.is_dir() and any(f.stem == target.stem for f in parent.iterdir())
+
+
+def _files_folder(sample: list[list[str]], site_root: Path, folders: list[str]) -> str:
+    """The folder of `folders` that holds most of the files the sampled posts link."""
+    paths = [p for paths in sample for p in paths]
+    counts = [(sum(_found(site_root, f, p) for p in paths), -i, f) for i, f in enumerate(folders)]
+    return max(counts)[2]
+
+
+def detect(
+    posts, static_dir: str = "static", base_url: str = "", n: int = RECENT_POSTS,
+    site_root: Path | None = None, asset_dir: str | None = None,
+) -> Detection | None:
     """The image convention of the `n` newest posts that link images on the site.
 
     Posts are anything with .date, .metadata and .content (scanner.Post).
     The root most of them use wins; date subfolders count when any of those
     posts uses them. None when no post links a local image.
+
+    With `site_root` and `asset_dir`, the images may live in Hugo's assets
+    folder instead (a render hook serves them): the folder that holds more of
+    the linked files wins, the static one on a tie.
     """
     sample = []
     for post in sorted((p for p in posts if p.date), key=lambda p: p.date, reverse=True):
@@ -266,7 +303,11 @@ def detect(posts, static_dir: str = "static", base_url: str = "", n: int = RECEN
         f"{len(sample)} recent posts with images: {roots[root]} link {images} images "
         f"under {url or '/'}; {sum(dates.values())} use date folders, {topics} use topic folders"
     )
-    folder = f"{static_dir}/{root}" if root else static_dir
+    if site_root is not None and asset_dir and asset_dir != static_dir:
+        base = _files_folder(sample, site_root, [static_dir, asset_dir])
+    else:
+        base = static_dir
+    folder = f"{base}/{root}" if root else base
     return Detection(Convention(folder, url, pattern), evidence)
 
 
@@ -415,6 +456,17 @@ def tidy_image_lines(text: str) -> str:
     return "\n".join(lines)
 
 
+_QUOTE_PREFIX = re.compile(r"^[ \t]{0,3}(?:>[ \t]?)+")
+
+
+def _unquote(line: str) -> tuple[int, str]:
+    """(blockquote depth, the line without its quote markers)."""
+    match = _QUOTE_PREFIX.match(line)
+    if not match:
+        return 0, line
+    return match.group().count(">"), line[match.end():]
+
+
 def strip_trailing_spaces(text: str) -> str:
     """`text` with no whitespace at the end of any line of the body; front matter untouched.
 
@@ -438,9 +490,15 @@ def strip_trailing_spaces(text: str) -> str:
             in_fence = not in_fence
         elif stripped != line and not in_fence:
             following = lines[i + 1] if i + 1 < len(lines) else ""
-            if (line.endswith("  ") and stripped and not stripped.endswith("\\")
-                    and following.strip() and not _NEW_BLOCK.match(following)
-                    and not re.match(r"[ \t]*(?:#|\|)", line)):
+            # Inside a blockquote the markers are not content: "> a  " then "> b" is
+            # one paragraph. A deeper quote starts a new block; a shallower or
+            # unmarked line is a lazy continuation of the same paragraph.
+            depth, inner = _unquote(stripped)
+            next_depth, next_inner = _unquote(following)
+            if (line.endswith("  ") and inner.strip() and not stripped.endswith("\\")
+                    and next_inner.strip() and next_depth <= depth
+                    and not _NEW_BLOCK.match(next_inner)
+                    and not re.match(r"[ \t]*(?:#|\|)", inner)):
                 stripped += "\\"
         lines[i] = stripped
     return text[:start] + "\n".join(lines)

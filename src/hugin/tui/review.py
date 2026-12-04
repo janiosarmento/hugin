@@ -2267,8 +2267,12 @@ class HuginScreen(Screen):
         if project.images.configured:
             then(project.images)
             return
-        static_dir = self._static_root().relative_to(find_site_root(self.directory)).as_posix()
-        detection = images.detect(self.all_posts, static_dir, self._base_url())
+        site_root = find_site_root(self.directory)
+        static_dir = self._static_root().relative_to(site_root).as_posix()
+        detection = images.detect(
+            self.all_posts, static_dir, self._base_url(),
+            site_root=site_root, asset_dir=self._hugo_dir("assetDir", "assets"),
+        )
 
         def on_confirm(convention: "images.Convention | None") -> None:
             if convention is None:
@@ -2391,8 +2395,22 @@ class HuginScreen(Screen):
         self.run_worker(work, thread=True, exclusive=False, group="optimize-images")
 
     def _static_root(self) -> Path:
-        static = self.site.config.get("staticDir")
-        return find_site_root(self.directory) / (static if isinstance(static, str) else "static")
+        """The folder that serves the site's image links: where the blog keeps its images.
+
+        The confirmed image folder decides (assets/images linked as /images is
+        served from assets/, through a render hook); Hugo's staticDir otherwise.
+        """
+        site_root = find_site_root(self.directory)
+        settings = load_project(self.directory).images
+        if settings.configured:
+            folder = images.site_folder(settings.dir, settings.url)
+            if folder:
+                return site_root / folder
+        return site_root / self._hugo_dir("staticDir", "static")
+
+    def _hugo_dir(self, key: str, default: str) -> str:
+        value = self.site.config.get(key)
+        return value if isinstance(value, str) and value else default
 
     def _base_url(self) -> str:
         return next((str(v) for k, v in self.site.config.items() if k.lower() == "baseurl"), "")
