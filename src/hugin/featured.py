@@ -46,16 +46,21 @@ _LEADING = re.compile(rf"(?:[ \t]*(?:{_IMAGE.pattern}|{re.escape(PLACEHOLDER)})[
 _OWN_IMAGE = re.compile(rf"!\[{re.escape(ALT)}\]\(", re.IGNORECASE)
 
 
-def _split_featured_line(paragraph: str) -> tuple[str, str]:
+def _split_featured_line(paragraph: str, own: str = "") -> tuple[str, str]:
     """(featured line, text joined to it) for a first paragraph.
 
     Typora may glue the paragraph after the featured line onto it. The images
     at its start are the featured line when they include show()'s own (its alt
-    text, or the request for one); otherwise the whole paragraph is the line.
+    text, or the request for one), or when the text after them is the body's
+    own first paragraph (its _fingerprint() is `own`): an image dropped in
+    place of the line, named after its file. Otherwise the whole paragraph is
+    the line.
     """
     m = _LEADING.match(paragraph)
-    if m and paragraph[m.end():].strip() and (_OWN_IMAGE.search(m.group()) or PLACEHOLDER in m.group()):
-        return paragraph[:m.end()], paragraph[m.end():].lstrip()
+    joined = paragraph[m.end():] if m else ""
+    if joined.strip() and (_OWN_IMAGE.search(m.group()) or PLACEHOLDER in m.group()
+                           or (own and _fingerprint(joined) == own)):
+        return paragraph[:m.end()], joined.lstrip()
     return paragraph, ""
 
 
@@ -81,7 +86,7 @@ def _featured_block(rest: str, own: str = "") -> tuple[str, str, str]:
     first one already, so it stays.
     """
     first = _paragraph(rest)
-    line, joined = _split_featured_line(first)
+    line, joined = _split_featured_line(first, own)
     if joined or not _only_images(line):
         return first, line, joined
     gap = rest[len(first):]
@@ -187,8 +192,9 @@ def show(post_path: Path, key: str) -> bool:
     line = f"![{ALT}]({value})" if value else PLACEHOLDER
     start = _body_start(text, block)
     marker = f"{MARKER_KEY}: {key}"
+    # take() tells the body's own first paragraph from what the editor put above it
     first = _paragraph(text[start:].lstrip("\n"))
-    if not value and _IMAGE.search(first) and _only_images(first):  # take() must tell it from a dropped one
+    if first.strip():
         marker += f" {_fingerprint(first)}"
     new = (text[:block[0]] + f"{marker}\n" + text[block[0]:start]
            + f"{line}\n\n" + text[start:])

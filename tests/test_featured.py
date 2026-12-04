@@ -33,7 +33,7 @@ def test_show_then_take_unchanged_restores_the_file(tmp_path):
     post = _post(tmp_path)
     assert featured.show(post, "thumbnail")
     assert post.read_text() == (
-        "---\nhugin-featured-image: thumbnail\ntitle: Cats\nthumbnail: /images/old.avif\ntags:\n  - cats\n---\n"
+        f"---\nhugin-featured-image: thumbnail {featured._fingerprint('Intro paragraph.')}\ntitle: Cats\nthumbnail: /images/old.avif\ntags:\n  - cats\n---\n"
         "![Featured image](/images/old.avif)\n\nIntro paragraph.\n\nMore.\n"
     )
     assert not featured.show(post, "thumbnail")  # never twice
@@ -103,6 +103,33 @@ def test_text_glued_to_the_featured_line_stays_in_the_body(tmp_path, gap):
     taken = featured.take(post)
     assert taken.found and taken.new == "/images/2026/11/new-cat.avif"
     assert post.read_text() == POST.replace("/images/old.avif", "/images/2026/11/new-cat.avif")
+
+
+@pytest.mark.parametrize("gap", ["", " ", "\n"])
+def test_an_image_put_in_place_of_the_line_and_glued_to_the_text_is_the_featured_one(tmp_path, gap):
+    # Typora names a dropped image after its file and may join it to the next paragraph
+    post = _post(tmp_path)
+    featured.show(post, "thumbnail")
+    post.write_text(post.read_text().replace(
+        "![Featured image](/images/old.avif)\n\nIntro",
+        f"![interrogation](/images/2005/08/interrogation.avif){gap}Intro",
+    ))
+    taken = featured.take(post)
+    assert taken.found and taken.new == "/images/2005/08/interrogation.avif"
+    assert post.read_text() == POST.replace("/images/old.avif", "/images/2005/08/interrogation.avif")
+
+
+def test_an_image_glued_to_an_edited_first_paragraph_stays_in_the_body(tmp_path):
+    # The text is no longer the body's own first paragraph: the image may belong to it
+    post = _post(tmp_path)
+    featured.show(post, "thumbnail")
+    post.write_text(post.read_text().replace(
+        "![Featured image](/images/old.avif)\n\nIntro paragraph.",
+        "![a cat](/images/cat.avif) A new intro.",
+    ))
+    taken = featured.take(post)
+    assert not taken.found and not taken.changed
+    assert "\n---\n![a cat](/images/cat.avif) A new intro." in post.read_text()
 
 
 def test_glued_text_with_an_image_outside_the_blog_keeps_both(tmp_path):
