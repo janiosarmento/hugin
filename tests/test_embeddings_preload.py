@@ -99,3 +99,17 @@ def test_failed_background_load_is_logged_and_retried_in_the_foreground(index):
 
     assert calls == ["embedding-model", threading.current_thread().name]
     assert "background load failed" in hugin.log.LOG_PATH.read_text()
+
+
+def test_background_load_leaves_fd2_alone(index, monkeypatch):
+    """Textual draws the TUI through fd 2: redirecting it during the load blanked the screen."""
+    import os
+
+    redirected = []
+    monkeypatch.setattr(os, "dup2", lambda *a: redirected.append(a))
+    _counting_load(index, delay=0.05)
+
+    index.preload()
+    index.model_available()
+
+    assert redirected == []

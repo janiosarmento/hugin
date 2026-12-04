@@ -246,9 +246,12 @@ class EmbeddingIndex:
         self._loader.start()
 
     def _background_load(self) -> None:
+        # No _native_stderr_silenced() here: Textual draws the TUI through
+        # fd 2, so silencing it for the ~2s of the load swallowed the first
+        # paint and left a blank, raw-mode terminal. The load writes nothing
+        # there anyway (log_severity_level=3 in _load_model).
         try:
-            with _native_stderr_silenced():
-                self._load_model(print_fn=lambda *a, **k: None)
+            self._load_model(print_fn=lambda *a, **k: None)
         except Exception:
             # model_available() loads again in the foreground, where the error surfaces
             log_exception("embedding model: background load failed")
