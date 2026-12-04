@@ -35,6 +35,7 @@ class FakeScreen:
     _featured_field = HuginScreen._featured_field
     _take_featured = HuginScreen._take_featured
     _optimize_images = HuginScreen._optimize_images
+    _ensure_translation_key = HuginScreen._ensure_translation_key
 
     def run_worker(self, work, **_):
         work()
@@ -308,3 +309,20 @@ def test_closing_without_an_edit_leaves_lastmod_alone(monkeypatch, tmp_path):
     FakeScreen(post_path).action_external_editor()
 
     assert post_path.read_text() == original
+
+
+def test_post_back_from_the_editor_gets_a_translation_key(monkeypatch, tmp_path):
+    """On a multilingual site: a post written outside Hugin may lack one."""
+    (tmp_path / "hugo.toml").write_text("[languages.pt]\n[languages.en]\n")
+    posts_dir = tmp_path / "content" / "posts"
+    posts_dir.mkdir(parents=True)
+    post_path = posts_dir / "2026-12-03-email.md"
+    post_path.write_text("---\ntitle: Email\nslug: email\n---\n\nBody.\n")
+    monkeypatch.setenv("EDITOR", "hx")
+    monkeypatch.setattr(review.subprocess, "run", lambda cmd, **k: None)
+    screen = FakeScreen(post_path)
+
+    screen.action_external_editor()
+
+    assert post_path.read_text() == "---\ntitle: Email\nslug: email\ntranslationKey: email\n---\n\nBody.\n"
+    assert ("translationKey set: email", "information") in screen.notices

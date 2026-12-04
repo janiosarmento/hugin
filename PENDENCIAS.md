@@ -7,13 +7,18 @@ Como retomar numa sessão nova: ler este arquivo, `CLAUDE.md` e `PROJECT.md`, de
 ## Retomar do zero
 
 - **Repositório do Hugin:** `~/projects/hugo-tagger` (branch `main`, sincronizado com `origin`, último commit de código `f9551b6`).
-- **Ambiente:** `.venv` com Python 3.13. Testes: `.venv/bin/python -m pytest -q -p no:cacheprovider` (732 passando). Lint: `ruff check src/hugin tests` (limpo).
+- **Ambiente:** `.venv` com Python 3.13. Testes: `.venv/bin/python -m pytest -q -p no:cacheprovider` (751 passando). Lint: `ruff check src/hugin tests` (limpo).
 - **Blog:** `~/projects/blogue-do-janio` (repositório separado). Diretórios de posts: `content/pt/post` e `content/en/post`. Último commit de keywords: `9c28e60`, já no remoto.
 - **Jano (dependência `secrets-resolver`):** `~/projects/jano`. Tag `v0.7.0` publicada no GitLab. O Hugin aponta para essa tag em `pyproject.toml`.
 - **Estado local (fora dos repositórios):** `~/.hugin/` (engines, perfis de links em `embeddings/*_kw.json`, estado em `state/`, log em `hugin.log`) e `~/.config/helix/` (`config.toml` com `evil = true`, `theme = "dark-synthwave"`, régua em 80 colunas; `languages.toml` com soft-wrap para Markdown).
 - **Ferramentas:** `hugin` no PATH; `hx` (evil-helix 25.07.1); `$EDITOR` precisa estar exportado para o atalho `E` funcionar.
 
 ## Pendências do Hugin
+
+### translationKey em blogs multilíngues (feito em 2026-12-03)
+- **Onde entra:** ao voltar do editor externo; ao salvar no editor interno (campo ao lado do `slug`, só em blog multilíngue; vazio é preenchido); e na abertura, como rede de segurança, para os posts que chegaram sem chave (um commit local, não enviado; não roda com mudanças pendentes no repositório). Lógica em `src/hugin/translation.py`.
+- **Valor:** o slug (ou o nome do arquivo sem data). Chave já usada em qualquer idioma do site ganha sufixo `-2`, para não parear posts sem relação. `TBD` em post publicado é trocado; em rascunho, fica. `_index.md` fica de fora.
+- **Na primeira abertura:** blogue-do-janio recebe chave em 388 posts em pt e 1 em en. No varlog, a abertura não grava enquanto houver mudanças pendentes (`about.md` estava modificado); o post novo recebe a chave ao passar pelo editor.
 
 ### 0. Inicialização: o que ainda custa tempo
 - **Feito:** o modelo de embeddings roda no provider CPU, não no CoreML. Carga caiu de ~2,5s para ~0,6s; lote de 300 posts de 14s para 2,7s; um texto de 49ms para 9ms. Vetores iguais (diferença máxima 7e-5), o cache continua válido.

@@ -48,7 +48,7 @@ from hugin.tui.news_ideas import NewsIdeasScreen
 from hugin.tui.project_settings import ProjectSettingsScreen, save_and_sync
 from hugin.tui.images_screen import ImageConventionScreen
 from hugin.tui.placeholders_screen import PlaceholdersScreen
-from hugin import drafts_only, featured, future_lastmod, image_check, images, optimize, placeholders, resize
+from hugin import drafts_only, featured, future_lastmod, image_check, images, optimize, placeholders, resize, translation
 from hugin.drafts_only import merged_names
 from hugin.hugo import find_site_root
 from hugin.project import ImagesSettings
@@ -2185,6 +2185,8 @@ class HuginScreen(Screen):
                 except OSError:
                     log_exception("stamp lastmod")
             images.tidy_post(post.path)  # Typora indents the images it inserts
+            if ran:
+                self._ensure_translation_key(post)
 
             def after_adopting() -> None:
                 self._take_featured([post.path])  # after adopt(): its link is then a site path
@@ -2842,10 +2844,20 @@ class HuginScreen(Screen):
 
         def on_return(saved: bool) -> None:
             if saved:
+                self._ensure_translation_key(post)  # left blank in the editor
                 self._reload_post(post, index)
             self._update_detail_panel()
 
-        self.app.push_screen(EditorScreen(post=post), on_return)
+        self.app.push_screen(
+            EditorScreen(post=post, translation_key=translation.is_multilingual(self.directory)),
+            on_return,
+        )
+
+    def _ensure_translation_key(self, post: Post) -> None:
+        """On a multilingual site, a post just edited gets a translationKey if it has none."""
+        key = translation.ensure_key(self.directory, post.path)
+        if key:
+            self.notify(f"translationKey set: {key}")
 
     def _reload_post(self, post: Post, index: int) -> None:
         """Re-read a post from disk after it was edited outside the TUI."""

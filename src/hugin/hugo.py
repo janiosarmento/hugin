@@ -176,6 +176,31 @@ def infer_section(posts_dir: Path) -> str:
     return posts_dir.name
 
 
+def site_languages(posts_dir: Path) -> list[str]:
+    """Language codes the Hugo site declares; empty when it declares none.
+
+    Reads `languages` from the main config and, for a split config
+    (config/_default/), from its languages.toml/.yaml as well.
+    """
+    config_path = find_hugo_config(posts_dir)
+    if config_path is None:
+        return []
+    found: dict[str, Any] = {}
+    try:
+        languages = parse_hugo_config(config_path).get("languages")
+        if isinstance(languages, dict):
+            found.update(languages)
+        if config_path.parent.name == "_default":
+            for name in ("languages.toml", "languages.yaml", "languages.yml"):
+                split = config_path.parent / name
+                if split.is_file():
+                    data = parse_hugo_config(split)
+                    found.update({k: v for k, v in data.items() if isinstance(v, dict)})
+    except (OSError, ValueError, yaml.YAMLError):
+        return []
+    return list(found)
+
+
 def slug_from_filename(filename: str) -> str:
     """Derive a slug from a filename."""
     stem = Path(filename).stem

@@ -221,6 +221,44 @@ def create_post(
     return post
 
 
+def with_front_matter_line(text: str, field: str, value: str, after: tuple[str, ...] = ("title",)) -> str | None:
+    """`text` with `field: value` in its front matter; None when it has no YAML front matter.
+
+    Only that line changes, so the rest of the file stays byte for byte the
+    same. An existing line for the field (name matched case-insensitively, as
+    Hugo does) is replaced; otherwise the line goes after the first of the
+    `after` fields present (and its continuation lines), or before the
+    closing delimiter. `value` is written as given: quote it if YAML needs it.
+    """
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].strip() != "---":
+        return None
+    close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+    if close is None:
+        return None
+    eol = "\r\n" if lines[0].endswith("\r\n") else "\n"
+    line = f"{field}: {value}{eol}"
+    key = re.compile(rf"^{re.escape(field)}\s*:", re.I)
+    for i in range(1, close):
+        if key.match(lines[i]):
+            end = i + 1
+            while end < close and lines[end][:1] in (" ", "\t"):
+                end += 1  # a multi-line value: its continuation lines go too
+            lines[i:end] = [line]
+            return "".join(lines)
+    insert_at = close
+    for name in after:
+        anchor = re.compile(rf"^{re.escape(name)}\s*:", re.I)
+        found = next((i for i in range(1, close) if anchor.match(lines[i])), None)
+        if found is not None:
+            insert_at = found + 1
+            while insert_at < close and lines[insert_at][:1] in (" ", "\t"):
+                insert_at += 1
+            break
+    lines.insert(insert_at, line)
+    return "".join(lines)
+
+
 def write_tags(path: Path, tags: list[str]) -> None:
     """Write the full tag list to a post, replacing any existing tags."""
     post = frontmatter.load(str(path))

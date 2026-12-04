@@ -11,6 +11,7 @@ import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
+from hugin import translation
 from hugin.authors import add_author_to_posts, import_authors, ordered_authors, post_authors
 from hugin.embeddings import EmbeddingIndex
 from hugin.fsutil import atomic_write_text
@@ -77,11 +78,53 @@ def default_author_for_posts(directory: Path, posts: list[Post]) -> str | None:
     return f"Default author {authors[0]!r} set on {len(changed)} post(s) without one."
 
 
+def translation_key_for_posts(directory: Path, posts: list[Post]) -> str | None:
+    """On a multilingual site, posts without a translationKey get their slug, as one commit (not pushed).
+
+    The safety net for posts that reached the blog without one: editing a post
+    in Hugin already sets it (see hugin.translation). Like the keywords step,
+    does nothing while the blog has tracked changes.
+    """
+    if not translation.is_multilingual(directory):
+        return None
+    todo = [p for p in posts if translation.needs_key(p.metadata, p.filename)]
+    if not todo:
+        return None
+
+    if not is_repository(directory):
+        return f"translationKey not set on {len(todo)} post(s): the blog is not a Git repository."
+    if has_tracked_changes(directory):
+        return (
+            f"translationKey not set on {len(todo)} post(s): the blog has uncommitted changes. "
+            "Commit or stash them, then restart Hugin."
+        )
+
+    # Two posts of one language must not share a key, nor match another language's by chance
+    used = {translation.current_key(p.metadata) for p in posts if p not in todo}
+    used |= translation.keys_in_site(directory, {p.path.resolve() for p in todo})
+    used.discard(translation.PLACEHOLDER)
+    changed = []
+    for post in todo:
+        key = translation.new_key(post.metadata, post.filename, used)
+        if not translation.write_key(post.path, key):
+            continue
+        used.add(key)
+        changed.append(str(post.path.resolve().relative_to(directory.resolve())))
+    if not changed:
+        return None
+
+    ok, out = commit_only(directory, changed, f"Set translationKey on {len(changed)} post(s)")
+    if not ok:
+        return f"translationKey set on {len(changed)} post(s), but the commit failed:\n{out}"
+    return f"translationKey set on {len(changed)} post(s), committed (not pushed)."
+
+
 STEPS: tuple[Step, ...] = (
     copy_legacy_settings,
     move_author_list_to_hugo_data,
     add_post_authors_to_list,
     default_author_for_posts,
+    translation_key_for_posts,
 )
 
 

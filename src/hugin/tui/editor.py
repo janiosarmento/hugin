@@ -93,7 +93,7 @@ FIELD_ROWS = (
     ("title",),
     ("date", "lastmod"),
     ("draft", "toc", "factcheck"),
-    ("slug",),
+    ("slug", "translationKey"),
     ("url",),
     ("description",),
 )
@@ -104,8 +104,18 @@ BOOLEAN_FIELDS = ("draft", "toc", "factcheck")
 DATE_FIELDS = ("date",)
 # Shown in their row but not editable: saving an edit sets lastmod to the clock
 INLINE_READONLY_FIELDS = ("lastmod",)
+# Only on multilingual sites (EditorScreen's translation_key); blank on save means Hugin fills it
+TRANSLATION_KEY_FIELD = "translationKey"
 # Fields managed by other tools: show but don't edit here
 READONLY_FIELDS = ("tags",)
+
+
+def _field_value(meta: dict, field_name: str):
+    """The field's value, under any spelling of its name (Hugo reads keys case-insensitively)."""
+    if field_name in meta:
+        return meta[field_name]
+    lowered = field_name.lower()
+    return next((v for k, v in meta.items() if k.lower() == lowered), None)
 
 
 def _as_bool(value) -> bool:
@@ -247,9 +257,10 @@ class EditorScreen(Screen[bool]):
     }
     """
 
-    def __init__(self, post: Post) -> None:
+    def __init__(self, post: Post, translation_key: bool = False) -> None:
         super().__init__()
         self.post = post
+        self._show_translation_key = translation_key
         self._field_inputs: dict[str, Input | Checkbox] = {}
         self._extra_fields: dict[str, str] = {}
         self._original_meta = dict(post.metadata)
@@ -276,6 +287,8 @@ class EditorScreen(Screen[bool]):
                 for row in FIELD_ROWS:
                     with Horizontal(classes="field-row"):
                         for field_name in row:
+                            if field_name == TRANSLATION_KEY_FIELD and not self._show_translation_key:
+                                continue
                             if field_name in INLINE_READONLY_FIELDS:
                                 yield titled(field_name, Static(
                                     _as_text(meta.get(field_name)), id=f"field-{field_name}",
@@ -291,7 +304,7 @@ class EditorScreen(Screen[bool]):
                                 yield widget
                                 continue
                             widget = Input(
-                                value=_as_text(meta.get(field_name)),
+                                value=_as_text(_field_value(meta, field_name)),
                                 id=f"field-{field_name}",
                             )
                             self._field_inputs[field_name] = widget
@@ -341,7 +354,7 @@ class EditorScreen(Screen[bool]):
             return self.query_one("#raw-editor", TextArea).text != self._original_raw
 
         for field_name, widget in self._field_inputs.items():
-            original = self._original_meta.get(field_name)
+            original = _field_value(self._original_meta, field_name)
             if isinstance(widget, Checkbox):
                 if widget.value != _as_bool(original):
                     return True
@@ -461,6 +474,9 @@ class EditorScreen(Screen[bool]):
                     new_meta[field_name] = widget.value
                 continue
 
+            # A variant spelling (Hugo reads keys case-insensitively) gives way to the field's
+            for key in [k for k in new_meta if k != field_name and k.lower() == field_name.lower()]:
+                new_meta[field_name] = new_meta.pop(key)
             value = widget.value.strip()
             if field_name in DATE_FIELDS and value == _as_text(new_meta.get(field_name)).strip():
                 continue  # unchanged: keep the value as it was written (a bare day stays one)
