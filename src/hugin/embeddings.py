@@ -201,7 +201,14 @@ class EmbeddingIndex:
         self._model = SentenceTransformer(
             _local_snapshot(self.model_name) or self.model_name,
             backend="onnx",
-            model_kwargs={"file_name": "model.onnx", "session_options": session_options},
+            model_kwargs={
+                "file_name": "model.onnx",
+                "session_options": session_options,
+                # Left to choose, optimum picks CoreML on macOS, which recompiles
+                # the model on every start (~2s) and then encodes ~5x slower
+                # than the plain CPU provider, with the same vectors.
+                "provider": "CPUExecutionProvider",
+            },
         )
 
     def _load_cache(self) -> None:

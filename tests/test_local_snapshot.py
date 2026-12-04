@@ -62,3 +62,23 @@ def test_local_directory_is_left_to_sentence_transformers(monkeypatch, snapshot)
 
     assert _local_snapshot(str(snapshot)) is None
     assert asked == []
+
+
+def test_model_runs_on_the_cpu_provider(monkeypatch, tmp_path):
+    """CoreML recompiles the model on every start and encodes slower on macOS."""
+    import sentence_transformers
+
+    from hugin.embeddings import EmbeddingIndex
+
+    seen = {}
+
+    def fake_model(name, backend=None, model_kwargs=None):
+        seen.update(model_kwargs or {})
+        return object()
+
+    monkeypatch.setattr(sentence_transformers, "SentenceTransformer", fake_model)
+    monkeypatch.setattr("hugin.embeddings._local_snapshot", lambda name: None)
+
+    EmbeddingIndex(tmp_path, model_name="org/model")._load_model(print_fn=lambda *_: None)
+
+    assert seen["provider"] == "CPUExecutionProvider"
