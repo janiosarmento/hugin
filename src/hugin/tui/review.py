@@ -859,10 +859,10 @@ class HuginScreen(Screen):
 
     def on_mount(self) -> None:
         table = self.query_one("#post-table", DataTable)
-        table.add_column("", key="status", width=1)
-        table.add_column("Post", key="title")
         table.add_column("Published", key="date", width=10)
         table.add_column("Modified", key="lastmod", width=10)
+        table.add_column("", key="status", width=1)
+        table.add_column("Post", key="title")
 
         for i, post in enumerate(self.posts):
             table.add_row(*self._row_cells(post), key=f"post-{i}")
@@ -1055,7 +1055,7 @@ class HuginScreen(Screen):
         self._clear_action_area()
 
     def _row_cells(self, post: Post) -> tuple:
-        """Cells of a post-list row: status, title, published, modified."""
+        """Cells of a post-list row: published, modified, status, title."""
         title = post.metadata.get("title", post.filename)
         if post.metadata.get("draft"):
             cell = Text(f"[DRAFT] {title}", style="dim")
@@ -1064,13 +1064,13 @@ class HuginScreen(Screen):
         else:
             cell = Text(title)
         status = "—" if self.index.has_no_outgoing(post) else " "
-        return status, cell, _day(post.metadata.get("date")), _day(post.metadata.get("lastmod"))
+        return _day(post.metadata.get("date")), _day(post.metadata.get("lastmod")), status, cell
 
     def _refresh_row(self, index: int) -> None:
         if not 0 <= index < len(self._row_keys):
             return
         table = self.query_one("#post-table", DataTable)
-        _, title, published, modified = self._row_cells(self.posts[index])
+        published, modified, _, title = self._row_cells(self.posts[index])
         key = self._row_keys[index]
         table.update_cell(key, "title", title)
         table.update_cell(key, "date", published)

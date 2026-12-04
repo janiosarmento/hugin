@@ -93,8 +93,8 @@ def test_grid_shows_published_and_modified_days(tmp_path):
         async with app.run_test(size=(160, 50)) as pilot:
             await pilot.pause()
             table = app.screen.query_one("#post-table", DataTable)
-            assert table.get_row_at(2)[2:] == ["2026-02-01", "2026-03-10"]
-            assert table.get_row_at(0)[2:] == ["", "2026-03-05"]
+            assert table.get_row_at(2)[:2] == ["2026-02-01", "2026-03-10"]
+            assert table.get_row_at(0)[:2] == ["", "2026-03-05"]
 
     asyncio.run(go())
 
