@@ -7,13 +7,18 @@ Como retomar numa sessão nova: ler este arquivo, `CLAUDE.md` e `PROJECT.md`, de
 ## Retomar do zero
 
 - **Repositório do Hugin:** `~/projects/hugo-tagger` (branch `main`, sincronizado com `origin`, último commit de código `f9551b6`).
-- **Ambiente:** `.venv` com Python 3.13. Testes: `.venv/bin/python -m pytest -q -p no:cacheprovider` (725 passando). Lint: `ruff check src/hugin tests` (limpo).
+- **Ambiente:** `.venv` com Python 3.13. Testes: `.venv/bin/python -m pytest -q -p no:cacheprovider` (726 passando). Lint: `ruff check src/hugin tests` (limpo).
 - **Blog:** `~/projects/blogue-do-janio` (repositório separado). Diretórios de posts: `content/pt/post` e `content/en/post`. Último commit de keywords: `9c28e60`, já no remoto.
 - **Jano (dependência `secrets-resolver`):** `~/projects/jano`. Tag `v0.7.0` publicada no GitLab. O Hugin aponta para essa tag em `pyproject.toml`.
 - **Estado local (fora dos repositórios):** `~/.hugin/` (engines, perfis de links em `embeddings/*_kw.json`, estado em `state/`, log em `hugin.log`) e `~/.config/helix/` (`config.toml` com `evil = true`, `theme = "dark-synthwave"`, régua em 80 colunas; `languages.toml` com soft-wrap para Markdown).
 - **Ferramentas:** `hugin` no PATH; `hx` (evil-helix 25.07.1); `$EDITOR` precisa estar exportado para o atalho `E` funcionar.
 
 ## Pendências do Hugin
+
+### 0. Inicialização: o que ainda custa tempo
+- **Feito:** o modelo de embeddings roda no provider CPU, não no CoreML. Carga caiu de ~2,5s para ~0,6s; lote de 300 posts de 14s para 2,7s; um texto de 49ms para 9ms. Vetores iguais (diferença máxima 7e-5), o cache continua válido.
+- **Ainda resta (~1,6–2s):** `import sentence_transformers` (puxa `torch`). Com o cache em dia, o modelo não é necessário na partida; dá para carregá-lo numa thread enquanto a TUI abre. Exige que `update_post`, `set_link_keywords` e `find_similar` esperem a carga em vez de verificar `self._model is None`.
+- **Achado à parte:** o modelo padrão (`intfloat/multilingual-e5-large`) não carrega em ONNX: `ReadExternalDataForTensor ... Not a directory` no `model.onnx_data`. Não afeta quem usa `paraphrase-multilingual-MiniLM-L12-v2` (a config atual).
 
 ### 1. Migração para Python 3.15 (bloqueada)
 - **Estado:** bloqueada. Em 2026-10-11, `torch` (2.14.1) e `onnxruntime` (1.31.0) não tinham wheels `cp315` no PyPI. Sem eles, `sentence-transformers[onnx]` não resolve.
