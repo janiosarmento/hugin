@@ -15,7 +15,7 @@ from hugin.fsutil import atomic_write_text, quarantine
 
 EMBEDDINGS_DIR = CONFIG_DIR / "embeddings"
 CACHE_VERSION = 6
-DEFAULT_MODEL = "intfloat/multilingual-e5-large"
+DEFAULT_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
 
 
 def _cache_path(posts_dir: Path) -> Path:
@@ -28,7 +28,7 @@ def _keywords_path(posts_dir: Path) -> Path:
     return EMBEDDINGS_DIR / f"{dir_hash}_kw.json"
 
 
-MAX_EMBED_CHARS = 2000  # ~500 tokens, fits 512-token e5-large
+MAX_EMBED_CHARS = 2000  # ~500 tokens; longer texts are truncated by the model
 
 
 def _slug_keywords(url: str) -> str:

@@ -17,7 +17,7 @@ max_anchor_words  = 5    # maximum words in an anchor phrase (longer anchors are
 rerank_min_posts  = 50   # LLM reranking of candidates only on blogs with at least this many posts
 
 [embeddings]
-model = "intfloat/multilingual-e5-large"
+model = "paraphrase-multilingual-MiniLM-L12-v2"
 
 [frontmatter]
 summary_field = "description"  # field read for embedding
@@ -36,7 +36,7 @@ class LinksConfig:
 
 @dataclass
 class EmbeddingsConfig:
-    model: str = "intfloat/multilingual-e5-large"
+    model: str = "paraphrase-multilingual-MiniLM-L12-v2"
 
 
 @dataclass
@@ -94,7 +94,7 @@ def load_config() -> HuginConfig:
             rerank_min_posts=links_data.get("rerank_min_posts", 50),
         ),
         embeddings=EmbeddingsConfig(
-            model=embed_data.get("model", "intfloat/multilingual-e5-large"),
+            model=embed_data.get("model", "paraphrase-multilingual-MiniLM-L12-v2"),
         ),
         frontmatter=FrontmatterConfig(
             summary_field=fm_data.get("summary_field", "description"),

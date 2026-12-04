@@ -18,7 +18,7 @@ Como retomar numa sessão nova: ler este arquivo, `CLAUDE.md` e `PROJECT.md`, de
 ### 0. Inicialização: o que ainda custa tempo
 - **Feito:** o modelo de embeddings roda no provider CPU, não no CoreML. Carga caiu de ~2,5s para ~0,6s; lote de 300 posts de 14s para 2,7s; um texto de 49ms para 9ms. Vetores iguais (diferença máxima 7e-5), o cache continua válido.
 - **Ainda resta (~1,6–2s):** `import sentence_transformers` (puxa `torch`). Com o cache em dia, o modelo não é necessário na partida; dá para carregá-lo numa thread enquanto a TUI abre. Exige que `update_post`, `set_link_keywords` e `find_similar` esperem a carga em vez de verificar `self._model is None`.
-- **Achado à parte:** o modelo padrão (`intfloat/multilingual-e5-large`) não carrega em ONNX: `ReadExternalDataForTensor ... Not a directory` no `model.onnx_data`. Não afeta quem usa `paraphrase-multilingual-MiniLM-L12-v2` (a config atual).
+- **Modelo padrão:** era o `intfloat/multilingual-e5-large`, que não carregava em ONNX (`ReadExternalDataForTensor ... Not a directory` no `model.onnx_data`). O padrão agora é o `paraphrase-multilingual-MiniLM-L12-v2`.
 
 ### 1. Migração para Python 3.15 (bloqueada)
 - **Estado:** bloqueada. Em 2026-10-11, `torch` (2.14.1) e `onnxruntime` (1.31.0) não tinham wheels `cp315` no PyPI. Sem eles, `sentence-transformers[onnx]` não resolve.

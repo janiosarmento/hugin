@@ -140,7 +140,7 @@ On startup, Hugin fills in every post that has no `keywords` field and already h
 
 ### Internal Links
 
-**Embedding index** (local, no LLM) — On first run, Hugin downloads a multilingual sentence-transformers model (`intfloat/multilingual-e5-large`, ~500 MB, one time) and builds an embedding index of all posts. Each post is represented by title + description + tags + headings + body paragraphs. The index is cached in `~/.hugin/embeddings/`. Draft posts are excluded.
+**Embedding index** (local, no LLM) — On first run, Hugin downloads a multilingual sentence-transformers model (`paraphrase-multilingual-MiniLM-L12-v2`, ~500 MB, one time) and builds an embedding index of all posts. Each post is represented by title + description + tags + headings + body paragraphs. The index is cached in `~/.hugin/embeddings/`. Draft posts are excluded.
 
 **Incoming (`i`)** — Pure cosine similarity search. Shows which posts are most related to the selected one. Clickable links navigate to the post in the list.
 
@@ -251,7 +251,7 @@ max_anchor_words  = 5    # max words in an anchor phrase
 rerank_min_posts  = 50   # LLM reranking only on blogs with at least this many posts
 
 [embeddings]
-model = "intfloat/multilingual-e5-large"
+model = "paraphrase-multilingual-MiniLM-L12-v2"
 
 [frontmatter]
 summary_field = "description"  # frontmatter field used in embeddings
