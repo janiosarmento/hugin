@@ -60,7 +60,7 @@ def test_prompt_screen_rejects_empty_and_cancels():
 def test_wait_screen_creates_draft(tmp_path, monkeypatch):
     seen = {}
 
-    async def fake_ask(engine, message, system=None):
+    async def fake_ask(engine, message, system=None, task=None):
         seen.update(message=message)
         return "Cat Title\n\nCat body."
 
@@ -77,7 +77,7 @@ def test_wait_screen_creates_draft(tmp_path, monkeypatch):
 
 
 def test_wait_screen_error_returns_none(tmp_path, monkeypatch):
-    async def down(engine, prompt, system=None):
+    async def down(engine, prompt, system=None, task=None):
         raise httpx.ConnectError("llm down")
 
     monkeypatch.setattr(drafting, "call_llm", down)
@@ -106,7 +106,7 @@ def test_h_key_creates_draft_in_main_screen(tmp_path, monkeypatch):
     from hugin.engines import Engine
     from hugin.tui.review import HuginScreen
 
-    async def fake_ask(engine, message, system=None):
+    async def fake_ask(engine, message, system=None, task=None):
         return "From LLM\n\nText."
 
     monkeypatch.setattr(drafting, "call_llm", fake_ask)
@@ -197,7 +197,7 @@ def test_wait_screen_assigns_category_from_system_llm(tmp_path, monkeypatch):
         "        type: select\n        options:\n          values:\n            - label: Life Stuff\n              value: life\n"
     )
 
-    async def fake_llm(engine, prompt, system=None):
+    async def fake_llm(engine, prompt, system=None, task=None):
         return "life" if "Pick the single best" in prompt else "Title\n\nBody"
 
     monkeypatch.setattr(drafting, "call_llm", fake_llm)
@@ -218,7 +218,7 @@ def test_wait_screen_uses_semantic_ranking(tmp_path, monkeypatch):
             seen["query"] = text
             return [str((tmp_path / "p5.md").resolve())]
 
-    async def fake_ask(engine, message, system=None):
+    async def fake_ask(engine, message, system=None, task=None):
         seen["message"] = message
         return "T\n\nB"
 
@@ -238,7 +238,7 @@ def test_wait_screen_survives_index_failure(tmp_path, monkeypatch):
         def rank_by_text(self, text):
             raise RuntimeError("model missing")
 
-    async def fake_ask(engine, message, system=None):
+    async def fake_ask(engine, message, system=None, task=None):
         return "T\n\nB"
 
     monkeypatch.setattr(drafting, "call_llm", fake_ask)
@@ -291,7 +291,7 @@ def test_prompt_screen_lists_sample_titles_and_updates_similar(tmp_path, monkeyp
 
 
 def test_wait_screen_notifies_who_wrote_the_draft(tmp_path, monkeypatch):
-    async def fake_llm(engine, prompt, system=None):
+    async def fake_llm(engine, prompt, system=None, task=None):
         return "Direct Title\n\nDirect body" if "Pick the single best" not in prompt else "x"
 
     monkeypatch.setattr(drafting, "call_llm", fake_llm)
@@ -354,7 +354,7 @@ def test_R_key_refactors_post_and_goto_original(tmp_path, monkeypatch):
 
     seen = {}
 
-    async def fake_ask(engine, message, system=None):
+    async def fake_ask(engine, message, system=None, task=None):
         seen["message"] = message
         return "Rewritten\n\nNew text."
 
@@ -930,7 +930,7 @@ def test_esc_after_navigating_acts_on_the_post_under_the_cursor(tmp_path, monkey
 def test_wait_screen_shows_the_cancel_hint_and_esc_cancels(tmp_path, monkeypatch):
     finished = []
 
-    async def slow_ask(engine, message, system=None):
+    async def slow_ask(engine, message, system=None, task=None):
         await asyncio.sleep(30)
         finished.append(True)
         return "T\n\nB"
@@ -951,7 +951,7 @@ def test_wait_screen_shows_the_cancel_hint_and_esc_cancels(tmp_path, monkeypatch
 
 
 def test_wait_screen_cancel_hint_is_visible_inside_the_modal(tmp_path, monkeypatch):
-    async def slow_ask(engine, message, system=None):
+    async def slow_ask(engine, message, system=None, task=None):
         await asyncio.sleep(30)
         return "T\n\nB"
 

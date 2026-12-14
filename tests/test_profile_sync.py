@@ -143,7 +143,7 @@ def test_build_profiles_writes_keywords(tmp_path, monkeypatch):
         return "cats, pets, café"
 
     monkeypatch.setattr(cli, "EmbeddingIndex", FakeIndex)
-    monkeypatch.setattr(cli, "get_engine", lambda _: None)
+    monkeypatch.setattr(cli, "get_engine", lambda _: Engine("e", "http://localhost/v1", "m", 30, None))
     monkeypatch.setattr(cli, "call_llm", fake_llm)
 
     result = CliRunner().invoke(cli.build_profiles, [str(tmp_path)])

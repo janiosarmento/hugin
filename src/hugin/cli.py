@@ -9,7 +9,7 @@ import click
 
 from hugin.config import load_config
 from hugin.embeddings import EmbeddingIndex
-from hugin.engines import get_engine
+from hugin.engines import engine_for, get_engine
 from hugin.log import log_exception, log_info
 from hugin.migrations import fill_keywords_from_profiles, parse_profile, run_migrations
 from hugin.hugo import HugoSite, ensure_ignored_in_hugo
@@ -252,6 +252,12 @@ def build_profiles(
     directory = directory.resolve()
     config = load_config()
     engine = get_engine(engine_id)
+    # An explicit --engine wins over a [tasks] profile entry
+    task = None if engine_id else "profile"
+    try:
+        engine = engine_for(task, engine)
+    except ValueError as e:
+        raise SystemExit(str(e)) from e
     posts = load_posts(directory)
     load_project(directory)  # the site's prompt overrides
 
@@ -278,6 +284,7 @@ def build_profiles(
     if not to_process:
         click.echo("Nothing to do.")
         return
+    click.echo(f"Engine:           {engine.id} ({engine.model})")
     click.echo()
 
     async def run() -> None:

@@ -60,6 +60,7 @@ from hugin.drafting import (
     write_draft,
 )
 from hugin.authors import pick_author, post_author
+from hugin.engines import engine_for
 from hugin.log import log_exception
 from hugin.hugo import load_categories
 from hugin.normalizer import detect_language
@@ -77,6 +78,16 @@ SIMILAR_PENDING = f"{N_SIMILAR} closest to your prompt (picked when you send)"
 N_EXISTING = 3
 R_SIMILAR_PENDING = f"{R_N_SIMILAR} closest to your prompt (picked when you send)"
 
+
+def _routed(engine, task: str):
+    """The engine that does `task` ([tasks] in engines.toml), to name it on screen.
+
+    A broken [tasks] entry names `engine` here; the call itself reports the error.
+    """
+    try:
+        return engine_for(task, engine)
+    except ValueError:
+        return engine
 
 class DraftPromptScreen(ModalScreen[str | None]):
     """Text area where the user describes the post.
@@ -341,7 +352,8 @@ class DraftPromptScreen(ModalScreen[str | None]):
     def _writer_label(self) -> str:
         if self._engine is None:
             return "the system LLM"
-        return f"{self._engine.id} / {self._engine.model}"
+        writer = _routed(self._engine, "writer")
+        return f"{writer.id} / {writer.model}"
 
     @staticmethod
     def _title(post: Post) -> str:
@@ -610,7 +622,7 @@ class DraftWaitScreen(ModalScreen[Path | None]):
             yield Label("Esc to cancel", id="draft-wait-hint")
 
     def _wait_text(self) -> str:
-        who = f"{self._engine.id}" if self._engine is not None else "the system LLM"
+        who = _routed(self._engine, "writer").id if self._engine is not None else "the system LLM"
         return WAIT_TEXT.format(who=who)
 
     def on_mount(self) -> None:
@@ -655,7 +667,8 @@ class DraftWaitScreen(ModalScreen[Path | None]):
                 merged=self._merged,
             )
             text = await write_draft(message, self._engine)
-            who = f"{self._engine.id} / {self._engine.model}"
+            writer = _routed(self._engine, "writer")
+            who = f"{writer.id} / {writer.model}"
             title, body = parse_answer(text, self._request)
             if self._original is not None:
                 # Only source links stay; the author recreates the others
@@ -769,7 +782,7 @@ class DraftWaitScreen(ModalScreen[Path | None]):
             status.update("Reading the links kept from the original…")
             kept, dead = await verify.kept_link_sources(body, self._research, self._fact_check)
             issues += dead
-        status.update(f"{escape(self._engine.id)} is checking the draft…")
+        status.update(f"{escape(_routed(self._engine, 'verify').id)} is checking the draft…")
         body, fixed, left = await verify.check_and_fix(
             self._engine, body, original,
             brief=web.writer_context(self._brief, self._research) if self._research else None,
@@ -884,12 +897,12 @@ class ResearchScreen(ModalScreen["tuple[web.Research | None, str] | None"]):
             found = await web.gather(query, self._api_key, self._language)
             self._status(
                 f"Read {found.pages_read} of {len(found.results)} pages. "
-                f"{escape(self._engine.id)} is writing the brief…"
+                f"{escape(_routed(self._engine, 'research').id)} is writing the brief…"
             )
             try:
                 brief = await web.write_brief(found, self._request, self._engine, title)
             except LLM_ERRORS as e:
-                raise web.ResearchError(f"{self._engine.id} failed on the brief: {e}") from e
+                raise web.ResearchError(f"{_routed(self._engine, 'research').id} failed on the brief: {e}") from e
             # One more search when the brief leaves a material question open;
             # its failures keep the first-round brief
             found, brief = await web.follow_up(
@@ -1192,7 +1205,7 @@ class FactCheckScreen(ModalScreen["tuple[fc.FactCheck | None, str] | None"]):
             try:
                 claims = await fc.list_claims(self._engine, title, self._original.content)
             except LLM_ERRORS as e:
-                raise web.ResearchError(f"{self._engine.id} failed listing the claims: {e}") from e
+                raise web.ResearchError(f"{_routed(self._engine, 'claims').id} failed listing the claims: {e}") from e
             self._status(f"Searching {len(claims)} claims…")
             check = await fc.gather(
                 claims, self._api_key, self._language,
@@ -1202,11 +1215,11 @@ class FactCheckScreen(ModalScreen["tuple[fc.FactCheck | None, str] | None"]):
                 ),
             )
             self._status(f"Read {check.research.pages_read} pages. "
-                         f"{escape(self._engine.id)} is weighing the claims…")
+                         f"{escape(_routed(self._engine, 'verdicts').id)} is weighing the claims…")
             try:
                 await fc.weigh(check, self._engine, title)
             except LLM_ERRORS as e:
-                raise web.ResearchError(f"{self._engine.id} failed weighing the claims: {e}") from e
+                raise web.ResearchError(f"{_routed(self._engine, 'verdicts').id} failed weighing the claims: {e}") from e
         except web.ResearchError as e:
             self.dismiss((None, str(e)))
             return

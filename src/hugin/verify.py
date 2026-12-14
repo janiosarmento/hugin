@@ -33,6 +33,7 @@ from hugin import factcheck as fc
 from hugin import prompts
 from hugin import research as web
 from hugin.drafting import LLM_ERRORS, MD_LINK, MD_TARGET, MIN_WRITER_TIMEOUT
+from hugin.engines import engine_for
 from hugin.llm import call_llm
 
 ORIGINAL_CHARS = 30000
@@ -273,6 +274,11 @@ def _patient(engine):
     return replace(engine, timeout=max(engine.timeout, MIN_WRITER_TIMEOUT))
 
 
+def _verifier(engine):
+    """The engine that verifies (the [tasks] one, if any), with the writer's patience."""
+    return _patient(engine_for("verify", engine))
+
+
 async def check_statements(
     engine, draft: str, original: str | None = None, brief: str | None = None,
     decisions: str | None = None, sources=None, request: str | None = None,
@@ -280,7 +286,8 @@ async def check_statements(
     """The statement problems, or one "verification" row saying the check failed."""
     prompt = build_verify_prompt(draft, original, brief, decisions, sources, request)
     try:
-        return parse_issues(await call_llm(_patient(engine), prompt, system=prompts.text("verify.system")))
+        engine = _verifier(engine)
+        return parse_issues(await call_llm(engine, prompt, system=prompts.text("verify.system"), task="verify"))
     except LLM_ERRORS as e:
         return [_not_done(engine, e)]
 
@@ -350,12 +357,12 @@ async def check_and_fix(
     is told when the fixing starts. A failed check leaves one "verification"
     row; a failed fix leaves every problem open.
     """
-    patient = _patient(engine)
     references = _references(original, brief, decisions, sources, request)
     try:
+        engine = patient = _verifier(engine)
         issues = parse_statement_issues(await call_llm(
             patient, build_verify_prompt(draft, original, brief, decisions, sources, request, facts),
-            system=prompts.text("verify.system"),
+            system=prompts.text("verify.system"), task="verify",
         ))
     except LLM_ERRORS as e:
         return draft, [], [_not_done(engine, e)]
@@ -366,6 +373,7 @@ async def check_and_fix(
     try:
         answer = await call_llm(
             patient, build_fix_prompt(draft, issues, references), system=prompts.text("verify.fix_system"),
+            task="verify",
         )
         draft, rows, still = apply_fixes(draft, issues, answer)
     except LLM_ERRORS:

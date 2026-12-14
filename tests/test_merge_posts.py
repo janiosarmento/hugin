@@ -166,7 +166,7 @@ def _host(tmp_path, posts):
 def test_R_merges_picked_posts_into_one_draft(tmp_path, monkeypatch):
     seen = {}
 
-    async def fake_ask(engine, message, system=None):
+    async def fake_ask(engine, message, system=None, task=None):
         if "category" in (system or "").lower() or "categor" in message[:200].lower():
             return "TBD"
         seen.setdefault("message", message)

@@ -326,7 +326,7 @@ def _R_flow(tmp_path, monkeypatch, review):
     seen = {}
     _fake_pipeline(monkeypatch, seen)
 
-    async def fake_writer(engine, message, system=None):
+    async def fake_writer(engine, message, system=None, task=None):
         seen["message"] = message
         return "Rewritten\n\nbody"
 

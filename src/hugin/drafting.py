@@ -17,6 +17,7 @@ from hugin.featured import COVER_FIELDS
 from hugin.log import log_exception
 from hugin.scanner import Post
 from dataclasses import replace
+from hugin.engines import engine_for
 from hugin.llm import call_llm
 from hugin.hugo import slugify
 from hugin.linker import _is_affiliate_url
@@ -314,13 +315,19 @@ def build_message(
 
 
 async def write_draft(message: str, engine) -> str:
-    """Have the system LLM (the engine picked with `n`) write the post."""
-    if engine is None or not engine.available:
+    """Have the system LLM (the [tasks] writer, else the engine picked with `n`) write the post."""
+    if engine is None:
+        raise DraftError("No usable system LLM (check the selected engine and its key)")
+    try:
+        engine = engine_for("writer", engine)
+    except ValueError as e:
+        raise DraftError(str(e)) from e
+    if not engine.available:
         raise DraftError("No usable system LLM (check the selected engine and its key)")
 
     patient = replace(engine, timeout=max(engine.timeout, MIN_WRITER_TIMEOUT))
     try:
-        text = await call_llm(patient, message, system=prompts.text("writer.system"))
+        text = await call_llm(patient, message, system=prompts.text("writer.system"), task="writer")
     except LLM_ERRORS as e:
         raise DraftError(f"{engine.id} failed: {e}") from e
     if not text or not text.strip():
@@ -462,7 +469,7 @@ async def pick_category(engine, title: str, body: str, categories: list[str]) ->
         body=body[:CATEGORY_BODY_CHARS],
     )
     try:
-        answer = await call_llm(engine, prompt)
+        answer = await call_llm(engine, prompt, task="category")
     except LLM_ERRORS:
         log_exception("pick category")
         return categories[0]

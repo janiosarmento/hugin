@@ -7,7 +7,7 @@ import re
 import httpx
 
 from hugin import agy, prompts
-from hugin.engines import TRANSPORT_AGY, Engine
+from hugin.engines import TRANSPORT_AGY, Engine, engine_for
 from hugin.normalizer import detect_language
 from collections import Counter
 
@@ -137,12 +137,16 @@ def _is_repetition_loop(text: str, threshold: float = 0.5) -> bool:
     return top_count / len(tokens) > threshold
 
 
-async def call_llm(engine: Engine, prompt: str, system: str | None = None) -> str:
+async def call_llm(
+    engine: Engine, prompt: str, system: str | None = None, task: str | None = None,
+) -> str:
     """The engine's answer to `prompt`, whatever transport the engine uses.
 
     Every LLM call in Hugin goes through here; failures raise one of
-    drafting.LLM_ERRORS for either transport.
+    drafting.LLM_ERRORS for either transport. `task` (a key of
+    engines.TASKS) sends the call to the engine [tasks] names for it, if any.
     """
+    engine = engine_for(task, engine)
     if engine.transport == TRANSPORT_AGY:
         text = await agy.call(engine.model, prompt, system, engine.timeout)
     else:
@@ -196,7 +200,7 @@ async def suggest_tags(
     pool_str: str,
 ) -> list[str]:
     prompt = build_prompt(metadata, content, pool_str)
-    response_text = await call_llm(engine, prompt, system=prompts.text("tags.system"))
+    response_text = await call_llm(engine, prompt, system=prompts.text("tags.system"), task="tags")
     return parse_response(response_text)
 
 
@@ -249,7 +253,7 @@ async def suggest_summary(
     style: str = "Be direct and specific.",
 ) -> str:
     prompt = build_summary_prompt(metadata, content, words=words, style=style)
-    response_text = await call_llm(engine, prompt)
+    response_text = await call_llm(engine, prompt, task="summary")
     summary = parse_summary_response(response_text)
 
     language = detect_language(content)
@@ -263,7 +267,7 @@ async def suggest_summary(
             max_words=words,
             language=language, summary=summary,
         )
-        response_text = await call_llm(engine, shorten_prompt)
+        response_text = await call_llm(engine, shorten_prompt, task="summary")
         summary = parse_summary_response(response_text)
         word_count = len(summary.split())
 

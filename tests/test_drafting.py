@@ -184,7 +184,7 @@ class TestCategory:
 
         seen = {}
 
-        async def fake(engine, prompt, system=None):
+        async def fake(engine, prompt, system=None, task=None):
             seen["prompt"] = prompt
             return "Cats & Pets"
 
@@ -195,10 +195,10 @@ class TestCategory:
 
     def test_pick_falls_back_to_first_on_unmatched_or_error(self, monkeypatch):
 
-        async def nonsense(engine, prompt, system=None):
+        async def nonsense(engine, prompt, system=None, task=None):
             return "no idea"
 
-        async def boom(engine, prompt, system=None):
+        async def boom(engine, prompt, system=None, task=None):
             raise httpx.ConnectError("down")
 
         monkeypatch.setattr(drafting, "call_llm", nonsense)
@@ -224,7 +224,7 @@ class TestWriteDraft:
     def test_system_llm_writes_with_a_patient_timeout(self, monkeypatch):
         calls = {}
 
-        async def fake_llm(engine, prompt, system=None):
+        async def fake_llm(engine, prompt, system=None, task=None):
             calls.update(engine=engine, prompt=prompt, system=system)
             return " the text "
 
@@ -240,10 +240,10 @@ class TestWriteDraft:
                 asyncio.run(write_draft("m", engine))
 
     def test_llm_failure_and_empty_answer(self, monkeypatch):
-        async def down(engine, prompt, system=None):
+        async def down(engine, prompt, system=None, task=None):
             raise httpx.ConnectError("llm down")
 
-        async def empty(engine, prompt, system=None):
+        async def empty(engine, prompt, system=None, task=None):
             return "  "
 
         monkeypatch.setattr(drafting, "call_llm", down)
@@ -366,7 +366,7 @@ def test_write_draft_strips_reasoning(monkeypatch):
     import hugin.llm as llm
     from hugin.engines import Engine
 
-    async def fake_call_llm(engine, prompt, system=None):
+    async def fake_call_llm(engine, prompt, system=None, task=None):
         return llm.strip_reasoning("<|channel>thought\nnotes\n<channel|>Real Title\nBody")
 
     monkeypatch.setattr(drafting, "call_llm", fake_call_llm)

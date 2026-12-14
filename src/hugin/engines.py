@@ -210,3 +210,106 @@ def get_engine(engine_id: str | None = None) -> Engine:
 
     available = ", ".join(e.id for e in engines)
     raise SystemExit(f"Engine '{engine_id}' not found. Available: {available}")
+
+
+# --- per-task engines ---------------------------------------------------------
+#
+# A [tasks] table in engines.toml sends a task to its own engine:
+#
+#   [tasks]
+#   tags = "groq"
+#   writer = "gemini-sub"
+#
+# A task left out uses the engine picked with `n` (or --engine).
+
+TASKS_SECTION = "tasks"
+
+TASKS = {
+    "tags": "tag suggestions",
+    "summary": "post summary",
+    "profile": "link profile (keywords)",
+    "rerank": "link candidate rerank",
+    "anchors": "link anchors",
+    "suggest": "post ideas from a post",
+    "news": "news ideas",
+    "category": "category of a new draft",
+    "research": "research query, brief and follow-up",
+    "writer": "draft writer",
+    "claims": "fact-check claims",
+    "verdicts": "fact-check verdicts",
+    "verify": "draft verification and fixes",
+}
+
+# Engines read for routing, kept while engines.toml is unchanged so a batch
+# does not ask the vault for every key on every call
+_routing_cache: dict = {"mtime": None, "tasks": {}, "engines": {}}
+
+
+def _routing_state() -> dict:
+    path = _ensure_engines_file()
+    mtime = path.stat().st_mtime_ns
+    if _routing_cache["mtime"] != mtime:
+        with open(path, "rb") as f:
+            table = tomllib.load(f).get(TASKS_SECTION, {})
+        _routing_cache.update(mtime=mtime, tasks=table, engines={})
+    return _routing_cache
+
+
+def task_map() -> dict[str, str]:
+    """{task: engine id} from the [tasks] table; ValueError when it is malformed."""
+    table = _routing_state()["tasks"]
+    if not isinstance(table, dict):
+        raise ValueError(f"[{TASKS_SECTION}] in {ENGINES_FILE} must be a table")
+    unknown = sorted(set(table) - set(TASKS))
+    if unknown:
+        raise ValueError(
+            f"Unknown task(s) in [{TASKS_SECTION}]: {', '.join(unknown)}. "
+            f"Known tasks: {', '.join(TASKS)}"
+        )
+    bad = sorted(t for t, e in table.items() if not isinstance(e, str) or not e.strip())
+    if bad:
+        raise ValueError(f"Task(s) in [{TASKS_SECTION}] need an engine name: {', '.join(bad)}")
+    return {t: e.strip() for t, e in table.items()}
+
+
+def engine_for(task: str | None, engine: Engine) -> Engine:
+    """The engine that does `task`: the one [tasks] names, else `engine`.
+
+    Idempotent: when `engine` already is the routed one it comes back as is,
+    so a caller can widen its timeout and resolve again. ValueError (one of
+    drafting.LLM_ERRORS) when the routed engine is missing or unusable.
+    """
+    if task is None:
+        return engine
+    if task not in TASKS:
+        raise ValueError(f"Unknown task: {task}")
+    target = task_map().get(task)
+    if not target or target == engine.id:
+        return engine
+    state = _routing_state()
+    routed = state["engines"].get(target)
+    if routed is None or not routed.available:
+        # (Re)read: the key may have been set since, or the engine added
+        routed = next((e for e in load_engines() if e.id == target), None)
+        if routed is None:
+            raise ValueError(
+                f"Task '{task}' is routed to engine '{target}', "
+                f"which is not in {ENGINES_FILE}"
+            )
+        if not routed.available:
+            raise ValueError(f"Task '{task}' is routed to engine '{target}': {routed.missing}")
+        state["engines"][target] = routed
+    return routed
+
+
+def routing_summary() -> str:
+    """Short text of the routed tasks, e.g. "tags, summary → groq"; "" when none."""
+    try:
+        mapping = task_map()
+    except ValueError:
+        return f"invalid [{TASKS_SECTION}] in engines.toml"
+    by_engine: dict[str, list[str]] = {}
+    for task in TASKS:  # TASKS order, not file order
+        if task in mapping:
+            by_engine.setdefault(mapping[task], []).append(task)
+    return "; ".join(f"{', '.join(tasks)} → {eid}" for eid, tasks in by_engine.items())

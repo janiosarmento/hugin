@@ -96,7 +96,7 @@ def parse_claims(text: str, limit: int = N_CLAIMS) -> list[Claim]:
 
 async def list_claims(engine, title: str, body: str) -> list[Claim]:
     prompt = prompts.render("factcheck.claims", n=N_CLAIMS, title=title, body=body[:POST_CHARS])
-    claims = parse_claims(await call_llm(engine, prompt, system=prompts.text("factcheck.claims_system")))
+    claims = parse_claims(await call_llm(engine, prompt, system=prompts.text("factcheck.claims_system"), task="claims"))
     if not claims:
         raise ValueError("the engine found no checkable claims")
     return claims
@@ -259,6 +259,7 @@ def apply_verdicts(check: FactCheck, text: str) -> None:
 async def weigh(check: FactCheck, engine, title: str) -> None:
     apply_verdicts(check, await call_llm(
         engine, build_verdict_prompt(check, title), system=prompts.text("factcheck.verdict_system"),
+        task="verdicts",
     ))
 
 

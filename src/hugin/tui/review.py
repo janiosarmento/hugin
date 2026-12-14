@@ -54,7 +54,7 @@ from hugin.hugo import find_site_root, load_categories
 from hugin.project import ImagesSettings
 from hugin.tui.redirects_screen import ConfirmDeleteScreen, RedirectSuggestScreen, RedirectsScreen
 from hugin.tui.tag_manager import TagManagerScreen
-from hugin.engines import Engine, load_engines, save_last_engine
+from hugin.engines import Engine, load_engines, routing_summary, save_last_engine
 from hugin.hugo import HugoSite
 from hugin.linker import (
     _find_whole_word,
@@ -925,7 +925,11 @@ class HuginScreen(Screen):
 
     def _update_engine_label(self) -> None:
         label = self.query_one("#engine-label", Static)
-        label.update(f"Engine: {self.engine.id} ({self.engine.model})")
+        text = f"Engine: {self.engine.id} ({self.engine.model})"
+        routes = routing_summary()
+        if routes:
+            text += f" · {routes}"
+        label.update(escape(text))
 
     def action_pick_engine(self) -> None:
         if self._state != STATE_BROWSING:
@@ -1618,7 +1622,7 @@ class HuginScreen(Screen):
             body=post.content, candidates_json=candidates_json,
         )
         system = prompts.render("links.anchor_system", max_anchor_words=max_words)
-        response = await call_llm(self.engine, user_msg, system=system)
+        response = await call_llm(self.engine, user_msg, system=system, task="anchors")
 
         by_url = {c["url"]: c for c in asked}
         entries = []
@@ -1652,7 +1656,7 @@ class HuginScreen(Screen):
                     anchor_text=e["anchor"],
                     keywords=by_url[e["target"]]["keywords"],
                     url=e["target"], body=post.content,
-                ))
+                ), task="anchors")
                 for e in to_retry
             ))
             for e, retry_response in zip(to_retry, responses):
@@ -1730,7 +1734,7 @@ class HuginScreen(Screen):
                 title=post.metadata.get("title", post.filename),
                 content=post.content[:3000],
             )
-            keywords = (await call_llm(self.engine, kw_prompt, system=prompts.text("links.keywords_system"))).strip()
+            keywords = (await call_llm(self.engine, kw_prompt, system=prompts.text("links.keywords_system"), task="profile")).strip()
             self.index.set_link_keywords(post, self.site.post_url, keywords)
             # Hugo's related posts read `keywords`, so it follows the new profile
             terms = parse_profile(self.index.get_link_keywords(post))
@@ -1791,7 +1795,7 @@ class HuginScreen(Screen):
                     body=post.content[:2000],
                     candidates_json=rerank_json,
                 )
-                rerank_response = await call_llm(self.engine, rerank_prompt, system=prompts.text("links.rerank_system"))
+                rerank_response = await call_llm(self.engine, rerank_prompt, system=prompts.text("links.rerank_system"), task="rerank")
                 relevant_urls = set(parse_rerank_response(rerank_response))
 
                 # Keep: reranked + mention-boosted; guarantee a minimum of 3 pass through
@@ -2042,7 +2046,7 @@ class HuginScreen(Screen):
                 post.content,
                 [s["title"] for s in similar],
             )
-            response = await call_llm(self.engine, prompt)
+            response = await call_llm(self.engine, prompt, task="suggest")
             suggestions = parse_suggestions(response)
 
             if not suggestions:

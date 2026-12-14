@@ -524,7 +524,7 @@ async def derive_query(engine, request: str, language: str, title: str | None = 
     """A short search query for the request (the LLM's, or its first words)."""
     subject = prompts.render("research.query_subject", title=title).strip() + "\n\n" if title else ""
     prompt = prompts.render("research.query", language=language, subject=subject, request=request.strip())
-    return parse_query(await call_llm(engine, prompt), fallback_query(title or request))
+    return parse_query(await call_llm(engine, prompt, task="research"), fallback_query(title or request))
 
 
 # --- brief ------------------------------------------------------------------
@@ -584,7 +584,7 @@ async def write_brief(
     research: Research, request: str, engine, original_title: str | None = None,
 ) -> str:
     text = await call_llm(engine, build_brief_prompt(research, request, original_title),
-                          system=prompts.text("research.brief_system"))
+                          system=prompts.text("research.brief_system"), task="research")
     if not text or not text.strip():
         raise ValueError(f"{engine.id} returned an empty brief")
     return text.strip()
@@ -634,7 +634,7 @@ async def decide_followup(engine, research: Research, request: str, brief: str) 
         "research.followup", request=request.strip(), query=research.query,
         sources=_sources_xml(research), brief=brief.strip(), language=research.language,
     )
-    return parse_followup(await call_llm(engine, prompt, system=prompts.text("research.followup_system")))
+    return parse_followup(await call_llm(engine, prompt, system=prompts.text("research.followup_system"), task="research"))
 
 
 async def follow_up(

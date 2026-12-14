@@ -224,7 +224,7 @@ class NewsIdeasScreen(Screen):
                 categories_instruction=categories_instruction,
                 category_field=category_field,
             )
-            response = await call_llm(self.engine, prompt)
+            response = await call_llm(self.engine, prompt, task="news")
             ideas = parse_news_ideas(response)
 
             if not ideas:

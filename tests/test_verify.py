@@ -127,7 +127,7 @@ def test_parse_issues_labels_kinds_and_skips_empty_quotes():
 
 
 def test_a_failed_check_says_it_was_not_done(monkeypatch):
-    async def down(engine, prompt, system=None):
+    async def down(engine, prompt, system=None, task=None):
         raise httpx.ConnectError("down")
 
     monkeypatch.setattr(verify, "call_llm", down)
@@ -167,7 +167,7 @@ def test_apply_fixes_replaces_drops_and_keeps_unmatched_open():
 
 
 def test_a_failed_fix_leaves_every_problem_open(monkeypatch):
-    async def llm(engine, prompt, system=None):
+    async def llm(engine, prompt, system=None, task=None):
         if system == prompts.text("verify.fix_system"):
             raise httpx.ConnectError("down")
         return json.dumps([{"kind": "unsupported", "quote": "20 hours"}])
@@ -181,7 +181,7 @@ def test_a_failed_fix_leaves_every_problem_open(monkeypatch):
 def test_nothing_found_means_no_fix_call(monkeypatch):
     calls = []
 
-    async def llm(engine, prompt, system=None):
+    async def llm(engine, prompt, system=None, task=None):
         calls.append(system)
         return "[]"
 
@@ -221,11 +221,11 @@ def _run(screen_factory, keys_fn):
 def test_researched_draft_is_fixed_before_saving(tmp_path, monkeypatch):
     sent = []
 
-    async def writer(engine, message, system=None):
+    async def writer(engine, message, system=None, task=None):
         return ("Cat Sleep\n\nCats sleep 20 hours, says [the vet](https://vet.example/sleep) "
                 "and [a study](https://journal.example/x).")
 
-    async def checker(engine, prompt, system=None):
+    async def checker(engine, prompt, system=None, task=None):
         sent.append(prompt)
         if system == prompts.text("verify.fix_system"):
             return json.dumps([{"n": [1], "find": "Cats sleep 20 hours,",
@@ -261,10 +261,10 @@ def test_researched_draft_is_fixed_before_saving(tmp_path, monkeypatch):
 
 
 def test_what_cannot_be_fixed_is_shown_with_what_was(tmp_path, monkeypatch):
-    async def writer(engine, message, system=None):
+    async def writer(engine, message, system=None, task=None):
         return "Cat Sleep\n\nCats sleep 20 hours. Cats purr at 25 Hz."
 
-    async def checker(engine, prompt, system=None):
+    async def checker(engine, prompt, system=None, task=None):
         if system == prompts.text("verify.fix_system"):
             return json.dumps([
                 {"n": 1, "find": "Cats sleep 20 hours.", "replace": "Cats sleep 12 to 16 hours."},
@@ -298,11 +298,11 @@ def test_what_cannot_be_fixed_is_shown_with_what_was(tmp_path, monkeypatch):
 def test_plain_new_draft_is_checked_only_for_invented_experiences(tmp_path, monkeypatch):
     sent = []
 
-    async def writer(engine, message, system=None):
+    async def writer(engine, message, system=None, task=None):
         return ("Pen Ads\n\nAfter I ruined a fountain pen with a syringe, I look at "
                 "pen ads with care. Chinese pens are cheap.")
 
-    async def checker(engine, prompt, system=None):
+    async def checker(engine, prompt, system=None, task=None):
         sent.append(prompt)
         if system == prompts.text("verify.fix_system"):
             return json.dumps([{"n": [1], "find": "After I ruined a fountain pen with a syringe, "
@@ -337,10 +337,10 @@ def test_writer_is_told_not_to_invent_experiences(tmp_path):
 
 
 def test_plain_new_draft_drops_invented_links(tmp_path, monkeypatch):
-    async def writer(engine, message, system=None):
+    async def writer(engine, message, system=None, task=None):
         return "Cat Title\n\nSee [this](https://made-up.example/page)."
 
-    async def checker(engine, prompt, system=None):
+    async def checker(engine, prompt, system=None, task=None):
         return "[]"
 
     monkeypatch.setattr(drafting, "call_llm", writer)
@@ -357,10 +357,10 @@ def test_plain_new_draft_drops_invented_links(tmp_path, monkeypatch):
 def test_refactor_is_checked_against_the_original_and_the_decisions(tmp_path, monkeypatch):
     seen = {}
 
-    async def writer(engine, message, system=None):
+    async def writer(engine, message, system=None, task=None):
         return "New Title\n\nCats get HCM."
 
-    async def checker(engine, prompt, system=None):
+    async def checker(engine, prompt, system=None, task=None):
         seen["prompt"] = prompt
         return "[]"
 

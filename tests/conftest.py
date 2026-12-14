@@ -42,7 +42,7 @@ def quiet_verification(monkeypatch):
     """The draft check's LLM pass finds nothing unless a test says otherwise."""
     import hugin.verify
 
-    async def nothing(engine, prompt, system=None):
+    async def nothing(engine, prompt, system=None, task=None):
         return "[]"
 
     monkeypatch.setattr(hugin.verify, "call_llm", nothing)
@@ -78,3 +78,16 @@ def no_link_reads(monkeypatch):
         return []
 
     monkeypatch.setattr(hugin.verify, "read_links", none)
+
+
+@pytest.fixture(autouse=True)
+def isolated_engines(tmp_path_factory, monkeypatch):
+    """Tests never read the real ~/.hugin/engines.toml (its [tasks] would reroute calls)."""
+    import hugin.engines
+
+    folder = tmp_path_factory.mktemp("engines")
+    monkeypatch.setattr(hugin.engines, "CONFIG_DIR", folder)
+    monkeypatch.setattr(hugin.engines, "ENGINES_FILE", folder / "engines.toml")
+    monkeypatch.setattr(hugin.engines, "LAST_ENGINE_FILE", folder / "last_engine.json")
+    monkeypatch.setattr(hugin.engines, "_routing_cache", {"mtime": None, "tasks": {}, "engines": {}})
+    monkeypatch.setattr(hugin.engines, "get_secret", lambda path: None)  # never the real vault

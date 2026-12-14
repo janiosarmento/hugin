@@ -148,7 +148,7 @@ def test_parse_query_strips_labels_and_quotes():
 
 
 def test_derive_query_falls_back_to_the_request(monkeypatch):
-    async def blank(engine, prompt, system=None):
+    async def blank(engine, prompt, system=None, task=None):
         return ""
 
     monkeypatch.setattr(web, "call_llm", blank)
@@ -238,7 +238,7 @@ def _brave_by_query(answers):
 
 def _followup_llm(decision, seen):
     """Fake LLM: the follow-up decision answers `decision`, briefs come in order."""
-    async def fake(engine, prompt, system=None):
+    async def fake(engine, prompt, system=None, task=None):
         if system == prompts.text("research.followup_system"):
             seen.setdefault("decisions", []).append(prompt)
             return decision
@@ -426,7 +426,7 @@ def test_failed_rewrite_drops_the_follow_up_sources(httpx_mock, monkeypatch):
         "iraurita pen nib": FIRST_URLS, "iraurita iridium": ["https://site4.example/d"],
     })
 
-    async def fake(engine, prompt, system=None):
+    async def fake(engine, prompt, system=None, task=None):
         if system == prompts.text("research.followup_system"):
             return "Query: iraurita iridium"
         raise httpx.ConnectError("down")
@@ -533,7 +533,7 @@ def test_prompt_screen_returns_the_search_query():
 def test_research_screen_derives_the_query_and_writes_the_brief(monkeypatch):
     seen = {}
 
-    async def fake_llm(engine, prompt, system=None):
+    async def fake_llm(engine, prompt, system=None, task=None):
         if system == prompts.text("research.brief_system"):
             seen["brief_prompt"] = prompt
             return "## Facts\n- Cats sleep a lot [1]"
@@ -605,7 +605,7 @@ def test_brief_review_after_failure_offers_writing_without_research():
 def test_wait_screen_sends_the_brief_and_keeps_the_research(tmp_path, monkeypatch):
     seen = {}
 
-    async def fake_ask(engine, message, system=None):
+    async def fake_ask(engine, message, system=None, task=None):
         seen.setdefault("message", message)
         return "Cat Title\n\nCat body."
 
@@ -637,7 +637,7 @@ def _h_flow(tmp_path, monkeypatch, review):
 
     seen = {}
 
-    async def fake_writer(engine, message, system=None):
+    async def fake_writer(engine, message, system=None, task=None):
         seen["message"] = message
         return "From Research\n\nText."
 
@@ -645,7 +645,7 @@ def _h_flow(tmp_path, monkeypatch, review):
         seen["query"] = query
         return _research()
 
-    async def fake_llm(engine, prompt, system=None):
+    async def fake_llm(engine, prompt, system=None, task=None):
         return "## Facts\n- Cats sleep [1]"
 
     monkeypatch.setattr(drafting, "call_llm", fake_writer)
@@ -743,7 +743,7 @@ def _refactor_wait(tmp_path, keys_fn):
 
 
 def _short_answer(monkeypatch):
-    async def fake_ask(engine, message, system=None):
+    async def fake_ask(engine, message, system=None, task=None):
         return "New Title\n\nShort text without links."
 
     monkeypatch.setattr(drafting, "call_llm", fake_ask)
@@ -797,7 +797,7 @@ def test_refactor_writer_never_sees_own_or_affiliate_links(tmp_path):
 
 
 def test_refactor_draft_drops_links_the_writer_kept(tmp_path, monkeypatch):
-    async def fake_ask(engine, message, system=None):
+    async def fake_ask(engine, message, system=None, task=None):
         return ("New Title\n\n" + ORIGINAL_BODY.replace("Intro", "Intro [new](/invented/)"))
 
     monkeypatch.setattr(drafting, "call_llm", fake_ask)

@@ -15,6 +15,12 @@ Como retomar numa sessão nova: ler este arquivo, `CLAUDE.md` e `PROJECT.md`, de
 
 ## Pendências do Hugin
 
+### Engine por tarefa (feito em 2026-12-14)
+- **O que é:** tabela `[tasks]` no `~/.hugin/engines.toml` manda cada tarefa (tags, summary, profile, rerank, anchors, suggest, news, category, research, writer, claims, verdicts, verify) para uma engine própria; tarefa fora da tabela usa a engine do `n`. Lógica em `engines.engine_for`, aplicada em `llm.call_llm(..., task=)`. Detalhes no README.
+- **Decisão sobre o OmniRoute:** não implantado. O plano do Muse superestimava o lote de perfis (~87M tokens; o real é ~1–2M, uma chamada de ~3.000 caracteres por post) e ignorava que a engine principal (`gemini-sub`) é assinatura de custo fixo. Reavaliar só se a assinatura deixar de cobrir o uso.
+- **Falta configurar:** a tabela `[tasks]` no `engines.toml` real ainda não existe. Sugestão: `tags`, `summary`, `profile` numa engine rápida e gratuita (groq ou cerebras1); o resto fica na `gemini-sub`.
+- **Validar no uso real:** rótulo da engine no TUI mostrando as rotas; `hugin-profiles` sem `--engine` usando a engine de `profile`.
+
 ### Imagens em assets/ e quebras de linha em citações (feito em 2026-12-04)
 - **Raiz das imagens:** vinha sempre do `staticDir`. No blogue-do-janio as imagens ficam em `assets/images` (um render hook as serve), então o Typora não mostrava nenhuma imagem antiga e a imagem destacada aparecia quebrada. Agora a raiz vem do `[images] dir` confirmado, sem o caminho da URL (`images.site_folder`), e o `staticDir` só vale quando não há configuração. A detecção da primeira vez escolhe entre `staticDir` e `assetDir` a pasta que tem os arquivos que os posts citam. O blogue-do-janio passou a usar `dir = "assets/images"`.
 - **Quebras em blockquote:** `strip_trailing_spaces` tratava a linha `> ...` seguinte como bloco novo e apagava os dois espaços sem pôr a `\`. Na sincronização de 2026-12-04 (commit `38b98e7` do blog) isso apagou 28 quebras em 7 posts (poemas e cartas citados). Corrigido no Hugin e restaurado no blog (`b5c40b4`, ainda sem push).
