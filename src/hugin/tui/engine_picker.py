@@ -12,6 +12,7 @@ from textual.widgets import DataTable, Footer, Input, Label, Static
 
 from hugin import agy
 from hugin.engines import TRANSPORT_AGY, Engine
+from hugin.tui.task_engines import TaskEnginesScreen
 
 
 class EnginePickerScreen(ModalScreen[Engine | None]):
@@ -19,6 +20,7 @@ class EnginePickerScreen(ModalScreen[Engine | None]):
 
     BINDINGS = [
         ("escape", "cancel", "Back / Cancel"),
+        ("t", "tasks", "Engine per task"),
     ]
 
     DEFAULT_CSS = """
@@ -80,7 +82,8 @@ class EnginePickerScreen(ModalScreen[Engine | None]):
     def _show_engines(self) -> None:
         self._viewing = "engines"
         self.query_one("#modal-title", Label).update("Select engine")
-        self.query_one("#picker-hint", Static).update("Enter to select, Escape to cancel")
+        self.query_one("#picker-hint", Static).update(
+            "Enter to select, t to route tasks to their own engine, Escape to cancel")
         self.query_one("#picker-table", DataTable).display = True
         self.query_one("#model-input", Input).display = False
 
@@ -224,6 +227,16 @@ class EnginePickerScreen(ModalScreen[Engine | None]):
             # unreachable server, or a model list in a shape we don't know
             log_exception("list models")
             self._show_manual_input(f"Error: {e} — type model name:")
+
+    def action_tasks(self) -> None:
+        if self._viewing != "engines":
+            return
+
+        def on_done(saved: bool | None) -> None:
+            if saved:
+                self.notify("Engine per task saved.")
+
+        self.app.push_screen(TaskEnginesScreen(self.engines, self.current_id), on_done)
 
     def action_cancel(self) -> None:
         if self._viewing in ("models", "manual"):

@@ -313,3 +313,55 @@ def routing_summary() -> str:
         if task in mapping:
             by_engine.setdefault(mapping[task], []).append(task)
     return "; ".join(f"{', '.join(tasks)} → {eid}" for eid, tasks in by_engine.items())
+
+
+def raw_task_map() -> tuple[dict[str, str], list[str]]:
+    """({known task: engine id}, [entries left out]) from [tasks], never raising.
+
+    For the TUI, which shows and rewrites the table even when it is malformed.
+    """
+    table = _routing_state()["tasks"]
+    if not isinstance(table, dict):
+        return {}, [TASKS_SECTION]
+    known = {t: e.strip() for t, e in table.items()
+             if t in TASKS and isinstance(e, str) and e.strip()}
+    return known, sorted(set(table) - set(known))
+
+
+def save_task_map(mapping: dict[str, str]) -> None:
+    """Write `mapping` as the [tasks] table, leaving the rest of engines.toml as it is.
+
+    The table is replaced in place (or appended); comments right before the
+    next table stay with it. An empty mapping removes the table.
+    """
+    path = _ensure_engines_file()
+    lines = path.read_text(encoding="utf-8").splitlines()
+    start = next((i for i, line in enumerate(lines)
+                  if (m := TABLE_HEADER.match(line)) and m.group(1).strip() == TASKS_SECTION), None)
+    body = [f"{task} = {json.dumps(mapping[task])}" for task in TASKS if task in mapping]
+    table = [f"[{TASKS_SECTION}]", *body] if body else []
+    if start is None:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        out = lines + ([""] + table if table else [])
+    else:
+        end = next((i for i in range(start + 1, len(lines)) if TABLE_HEADER.match(lines[i])), len(lines))
+        keep_from = end
+        if end < len(lines):  # comments and blanks that lead into the next table
+            while keep_from > start + 1 and (not lines[keep_from - 1].strip()
+                                             or lines[keep_from - 1].lstrip().startswith("#")):
+                keep_from -= 1
+            tail = lines[keep_from:]
+            if table and (not tail or tail[0].strip()):
+                tail = [""] + tail
+        else:
+            tail = []
+        head = lines[:start]
+        if not table:
+            # The comment right above the header goes with the table
+            while head and head[-1].lstrip().startswith("#"):
+                head.pop()
+            while head and not head[-1].strip():
+                head.pop()
+        out = head + table + tail
+    atomic_write_text(path, "\n".join(out).rstrip("\n") + "\n")

@@ -157,32 +157,52 @@ async def call_llm(
     return text
 
 
+# Engines (by url) that refused the cached system block; they get a plain string
+_PLAIN_SYSTEM: set[str] = set()
+
+
+def _refuses_cache_control(response: httpx.Response) -> bool:
+    return response.status_code in (400, 422) and "cache_control" in response.text
+
+
+def _messages(prompt: str, system: str | None, cached: bool) -> list[dict]:
+    messages = []
+    if system:
+        content = (
+            [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+            if cached else system
+        )
+        messages.append({"role": "system", "content": content})
+    messages.append({"role": "user", "content": prompt})
+    return messages
+
+
 async def _call_api(engine: Engine, prompt: str, system: str | None) -> str:
     headers = {"Content-Type": "application/json", "User-Agent": "hugin/0.1"}
     if engine.api_key:
         headers["Authorization"] = f"Bearer {engine.api_key}"
 
-    messages = []
-    if system:
-        messages.append({
-            "role": "system",
-            "content": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-        })
-    messages.append({"role": "user", "content": prompt})
-
-    payload = {
-        "model": engine.model,
-        "messages": messages,
-        "temperature": 0.3,
-    }
-
+    # The system prompt goes as a block marked for prompt caching (Anthropic
+    # behind an OpenAI-style proxy uses it); providers that reject the field
+    # (Cerebras) get it again as a plain string, and from then on.
+    cached = bool(system) and engine.url not in _PLAIN_SYSTEM
     async with httpx.AsyncClient(timeout=engine.timeout) as client:
-        response = await client.post(
-            f"{engine.url}/chat/completions",
-            json=payload,
-            headers=headers,
-        )
-        response.raise_for_status()
+        while True:
+            response = await client.post(
+                f"{engine.url}/chat/completions",
+                json={
+                    "model": engine.model,
+                    "messages": _messages(prompt, system, cached),
+                    "temperature": 0.3,
+                },
+                headers=headers,
+            )
+            if cached and _refuses_cache_control(response):
+                _PLAIN_SYSTEM.add(engine.url)
+                cached = False
+                continue
+            response.raise_for_status()
+            break
 
     try:
         text = response.json()["choices"][0]["message"]["content"]

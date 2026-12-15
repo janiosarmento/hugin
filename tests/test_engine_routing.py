@@ -185,3 +185,49 @@ class TestCallSites:
         monkeypatch.setattr(verify, "call_llm", llm.call_llm)
         asyncio.run(verify.check_statements(PICKED, "A draft.", original="The original."))
         assert seen == [("fast", drafting.MIN_WRITER_TIMEOUT)]
+
+
+class TestCacheControlFallback:
+    def _serve(self, monkeypatch, refuse: bool):
+        bodies = []
+
+        def handler(request):
+            import json
+            body = json.loads(request.content)
+            bodies.append(body)
+            if refuse and isinstance(body["messages"][0]["content"], list):
+                return httpx.Response(400, text="messages.0.system...cache_control: not allowed")
+            return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+        real = httpx.AsyncClient
+        monkeypatch.setattr(llm.httpx, "AsyncClient",
+                            lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+        monkeypatch.setattr(llm, "_PLAIN_SYSTEM", set())
+        return bodies
+
+    def test_refused_cache_control_is_retried_as_plain_text_and_remembered(self, monkeypatch):
+        bodies = self._serve(monkeypatch, refuse=True)
+        assert asyncio.run(llm.call_llm(PICKED, "p", system="sys")) == "ok"
+        assert asyncio.run(llm.call_llm(PICKED, "p", system="sys")) == "ok"
+        systems = [b["messages"][0]["content"] for b in bodies]
+        assert isinstance(systems[0], list) and systems[1:] == ["sys", "sys"]
+
+    def test_accepting_provider_keeps_the_cached_block(self, monkeypatch):
+        bodies = self._serve(monkeypatch, refuse=False)
+        asyncio.run(llm.call_llm(PICKED, "p", system="sys"))
+        assert len(bodies) == 1
+        assert bodies[0]["messages"][0]["content"][0]["cache_control"] == {"type": "ephemeral"}
+
+    def test_other_errors_are_not_retried(self, monkeypatch):
+        calls = []
+
+        def handler(request):
+            calls.append(1)
+            return httpx.Response(400, text="bad model")
+
+        real = httpx.AsyncClient
+        monkeypatch.setattr(llm.httpx, "AsyncClient",
+                            lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+        with pytest.raises(httpx.HTTPStatusError):
+            asyncio.run(llm.call_llm(PICKED, "p", system="sys"))
+        assert len(calls) == 1

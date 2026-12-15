@@ -650,7 +650,7 @@ class HuginScreen(Screen):
         Binding("w", "news_ideas", "News", show=False, tooltip="News → post ideas (search Google News, generate drafts)"),
         Binding("h", "new_draft", "New draft", show=False, tooltip="Have the LLM write a new draft post in your voice"),
         Binding("R", "refactor_post", "Refactor", show=False, tooltip="Rewrite the current post as a new draft with the LLM"),
-        Binding("n", "pick_engine", "Engine", show=False, tooltip="Select LLM engine and model"),
+        Binding("n", "pick_engine", "Engine", show=False, tooltip="Select LLM engine and model (t there: engine per task)"),
         Binding("c", "clear_caches", "Clr", show=False, tooltip="Clear embedding cache and restart"),
         Binding("r", "redirects", "Redirs", show=False, tooltip="Manage URL redirects (_redirects file)"),
         Binding("X", "delete_post", "Delete", show=False, tooltip="Delete the current post (with confirmation)"),
@@ -940,8 +940,8 @@ class HuginScreen(Screen):
             if engine is not None:
                 self.engine = engine
                 save_last_engine(engine)
-                self._update_engine_label()
                 self.notify(f"Engine: {engine.id} ({engine.model})")
+            self._update_engine_label()  # also after the engine per task changed
 
         self.app.push_screen(EnginePickerScreen(engines, self.engine.id, self.engine.model), on_pick)
 

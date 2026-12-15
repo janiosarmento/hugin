@@ -36,7 +36,7 @@ hugin                           # Scan posts in current directory
 hugin ~/blog/content/posts      # Scan a specific directory
 hugin --batch 20                # Limit to 20 most recent posts
 hugin --report                  # Stats only, no LLM
-hugin --engine cerebras         # Use a specific engine
+hugin --engine groq             # Use a specific engine
 hugin --model gpt-4o            # Override model
 hugin -c                        # Clear embedding cache before starting
 ```
@@ -48,7 +48,7 @@ hugin-profiles ~/blog/content/posts             # Generate link profiles for all
 hugin-profiles ~/blog/content/posts --force     # Regenerate even if profiles already exist
 hugin-profiles ~/blog/content/posts --reset     # Delete all profiles and regenerate from scratch
 hugin-profiles ~/blog/content/posts --drafts    # Include draft posts
-hugin-profiles ~/blog/content/posts --engine cerebras
+hugin-profiles ~/blog/content/posts --engine groq   # instead of the [tasks] profile engine
 ```
 
 `hugin-profiles` generates LLM link profiles for every post in a directory and saves them to the keyword cache. Each new profile is also written into the post's `keywords` field. Runs incrementally — already-profiled posts are skipped unless `--force` or `--reset` is given. `--reset` deletes the entire keyword cache before running. Interrupted runs can be safely resumed.
@@ -92,7 +92,7 @@ Hidden from the footer to keep it uncluttered, but still active — press `?` to
 | `b` | Check for broken links |
 | `u` | Suggest new post topics (LLM; the 5 most similar existing titles go along so it avoids them) |
 | `w` | News → post ideas (search Google News, generate drafts) |
-| `n` | Select engine and model |
+| `n` | Select engine and model (`t` there: engine per task) |
 | `m` | Open tag manager |
 | `c` | Clear embedding cache and restart |
 | `r` | Manage URL redirects (`_redirects` file) |
@@ -204,18 +204,15 @@ During a session, press `g` to sync manually. The same flow runs: commit → pul
 
 ### Engines (`~/.hugin/engines.toml`)
 
-Any OpenAI-compatible endpoint works. Each section defines an engine:
+The file is global: every blog uses the same engines. It is created on first run with a few examples. Each section defines an engine.
+
+**HTTP engines.** Any OpenAI-compatible endpoint works:
 
 ```toml
-[cerebras]
-url = "https://api.cerebras.ai/v1"
-model = "llama-4-scout-17b-16e-instruct"
-timeout = 30
-
-[openai]
-url = "https://api.openai.com/v1"
-model = "gpt-4o"
-timeout = 30
+[groq]
+url = "https://api.groq.com/openai/v1"
+model = "llama-3.3-70b-versatile"
+timeout = 30          # seconds; 30 when left out
 
 [lmstudio]
 url = "http://192.168.3.36:1234/v1"
@@ -223,23 +220,48 @@ model = "google/gemma-4-26b-a4b"
 timeout = 300
 ```
 
-Created automatically on first run. API keys use environment variables: `{ENGINE_ID}_API_KEY` (e.g., `CEREBRAS_API_KEY`). Local engines don't require a key.
+API keys live in the Jano vault (`secrets-resolver`), never in this file: Hugin reads `<engine id>.api_key` (set it with `set-secret groq.api_key`), or the path given in an optional `secret = "..."` field, so several engines can share one key. Engines on localhost or a private network work without a key. The system prompt goes as a block marked for prompt caching; a provider that refuses that field (Cerebras does) gets it again as plain text, and from then on.
+
+**Antigravity CLI.** An engine with `transport = "agy"` sends each prompt through the installed, logged-in `agy` instead of an HTTP API, so it runs on your Google subscription. It needs no url and no key, and its timeout defaults to 300 seconds (each call starts an agent):
+
+```toml
+[gemini-sub]
+transport = "agy"
+model = "gemini-4-neon-medium"
+```
+
+**Picking the engine.** `n` in the TUI picks the engine and model (the choice is remembered in `~/.hugin/last_engine.json`); `--engine` and `--model` do the same on the command line.
 
 **One engine per task.** By default the engine picked with `n` does everything. A `[tasks]` table sends chosen tasks to their own engine, so cheap, repetitive work can go to a fast free engine while writing and judging stay on the strong one:
 
 ```toml
 [tasks]
-tags     = "groq"
-summary  = "groq"
-profile  = "groq"
-verdicts = "gemini-sub"
-writer   = "gemini-sub"
-verify   = "gemini-sub"
+tags    = "gemini"
+summary = "gemini"
+profile = "gemini"
 ```
 
-Tasks: `tags`, `summary`, `profile` (link keywords), `rerank` and `anchors` (links), `suggest` (post ideas from a post), `news`, `category` (of a new draft), `research` (query, brief and follow-up), `writer`, `claims` and `verdicts` (fact check), `verify` (draft check and fixes). A task left out uses the engine picked with `n`. The engine label in the TUI lists the routed tasks, and the draft screens name the engine that actually writes, checks or weighs. A routed engine keeps its own model and timeout (the writer and the check still get at least 300 s). An unknown task, an engine name not in the file or an engine without a key fails that task with a message saying so. `hugin-profiles` follows `profile` unless `--engine` is given. Edits to the file take effect without restarting.
+| Task | What it does |
+|---|---|
+| `tags` | Tag suggestions (`t`) |
+| `summary` | Post summary (`s`) |
+| `profile` | Link profile (keywords) of a post, in `o` and `hugin-profiles` |
+| `rerank` | Ranking of link candidates (`o`) |
+| `anchors` | Anchor phrases for links (`o`, `d`) |
+| `suggest` | Post ideas from a post |
+| `news` | News ideas |
+| `category` | Category of a new draft |
+| `research` | Search query, brief and follow-up of the web research |
+| `writer` | Draft writer (`h`, `R`) |
+| `claims` | Claims listed by the fact check |
+| `verdicts` | Verdicts of the fact check |
+| `verify` | Check and fixes of a draft before saving |
 
-Press `h` (hidden; listed under `?`) to have the engine selected with `n` write a new post: describe it in the prompt box, Ctrl+S sends it together with 7 published posts as writing samples (the 3 latest and the 4 semantically closest to your prompt (a random sample is available by setting `N_RANDOM = 1`); with fewer than 7 published posts it just warns; the counts are `N_RECENT`/`N_SIMILAR`/`N_RANDOM` in `drafting.py`). On a multi-author blog the prompt box has an Author selector (defaults to the author of the post under the cursor), and only that author's posts are samples. The author's profile (the voice to write in, kept in the project settings) goes along when its box is checked; with too few samples, the profile alone is sent, and the answer is saved as a new `draft: true` post. A notification says which engine wrote the draft, and the same engine picks the category. If it fails, an empty draft keeps your prompt in its frontmatter.
+A task left out uses the engine picked with `n`; a routed task ignores `n`. To edit the table without opening the file, press `n` and then `t` (Engine per task): Enter picks the engine for the task under the cursor, Del sends it back to the `n` engine, `s` saves. Only the `[tasks]` table is rewritten; the rest of the file and its comments stay as they are.
+
+The engine label in the TUI lists the routed tasks, and the draft screens name the engine that actually writes, checks or weighs. A routed engine keeps its own model and timeout (the writer and the check still get at least 300 s). An unknown task, an engine name not in the file or an engine without a key fails that task with a message saying so. `hugin-profiles` follows `profile` unless `--engine` is given. Edits to the file take effect without restarting.
+
+Press `h` (hidden; listed under `?`) to have the writer engine (the `writer` task, else the engine selected with `n`) write a new post: describe it in the prompt box, Ctrl+S sends it together with 7 published posts as writing samples (the 3 latest and the 4 semantically closest to your prompt (a random sample is available by setting `N_RANDOM = 1`); with fewer than 7 published posts it just warns; the counts are `N_RECENT`/`N_SIMILAR`/`N_RANDOM` in `drafting.py`). On a multi-author blog the prompt box has an Author selector (defaults to the author of the post under the cursor), and only that author's posts are samples. The author's profile (the voice to write in, kept in the project settings) goes along when its box is checked; with too few samples, the profile alone is sent, and the answer is saved as a new `draft: true` post. A notification says which engine wrote the draft; the category is picked by the `category` engine (else the one picked with `n`). If it fails, an empty draft keeps your prompt in its frontmatter.
 
 Press `R` (hidden; listed under `?`) on a post to rewrite it: same prompt box, engine, author selector and profile as `h`, but the post goes along. The author defaults to the original's, and changing it makes the rewrite that author's post as the text to rewrite, with 6 other published posts as samples (the 2 latest, the 2 closest to your prompt and the 2 closest to the original; counts are `R_N_*` in `drafting.py`). The result is a new draft on top of the list whose frontmatter has `refactor_of: <original filename>` (plus the usual `prompt`), and it inherits the original's category, cover image (whichever of `thumbnail`, `image`, `cover`, `featured_image` or `featureImage` it uses) and `translationKey` (the category is only picked by the engine when the original has none). Posts with `refactor_of` show a "Go to original" button next to "Copy .md to clipboard". Before saving a draft, Hugin checks it and, when something turns up, lists it and asks whether to save the draft or discard it. For a refactor, a plain text comparison lists images and external links that went missing, and a text under 60% of the original's length (a sign of lost content: length is a guide, not a goal). For every draft, external links that come neither from the original nor from the research sources are listed as unknown (an invented URL is a common LLM error). When the draft has references (the original of a refactor, an approved brief or fact check), a second call to the engine lists factual statements none of them supports, statements against an approved fact-check decision, and facts attributed to a source whose text does not contain them; if that call fails, the list says the check was not done. Precise figures (statistics, percentages, counts, dates, records, studies, quotes) need a reference other than the original, whose own figures may be invented: the writer is told so, a claim the fact check left unconfirmed loses its figure, and every draft, a plain new post included, is checked for unsourced figures. Numbers of the draft found in no reference (a text match, no LLM) are pointed out to that check; it then rewrites those passages without the figure, or drops them. That second pass is an LLM too and can miss problems: it narrows what to reread, it does not replace reading the draft. A refactor keeps the original's images and links to external sources only: links to your own posts and affiliate links are taken out before the engine sees the post (their text stays) and out of the answer, and a notification says how many to add back with `o`, `d` and `z`. Hugin never touches the original: keeping one, both or none is up to you.
 
