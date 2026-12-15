@@ -203,6 +203,7 @@ class TestCacheControlFallback:
         monkeypatch.setattr(llm.httpx, "AsyncClient",
                             lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
         monkeypatch.setattr(llm, "_PLAIN_SYSTEM", set())
+        monkeypatch.setattr(llm, "_DEFAULT_TEMPERATURE", set())
         return bodies
 
     def test_refused_cache_control_is_retried_as_plain_text_and_remembered(self, monkeypatch):
@@ -231,3 +232,31 @@ class TestCacheControlFallback:
         with pytest.raises(httpx.HTTPStatusError):
             asyncio.run(llm.call_llm(PICKED, "p", system="sys"))
         assert len(calls) == 1
+
+
+class TestTemperatureFallback:
+    def _serve(self, monkeypatch):
+        bodies = []
+
+        def handler(request):
+            import json
+            body = json.loads(request.content)
+            bodies.append(body)
+            if "temperature" in body:
+                return httpx.Response(400, text="Unsupported value: 'temperature' does not support 0.3")
+            return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+        real = httpx.AsyncClient
+        monkeypatch.setattr(llm.httpx, "AsyncClient",
+                            lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+        monkeypatch.setattr(llm, "_DEFAULT_TEMPERATURE", set())
+        return bodies
+
+    def test_refused_temperature_is_dropped_and_remembered_per_model(self, monkeypatch):
+        bodies = self._serve(monkeypatch)
+        assert asyncio.run(llm.call_llm(PICKED, "p")) == "ok"
+        assert asyncio.run(llm.call_llm(PICKED, "p")) == "ok"
+        assert ["temperature" in b for b in bodies] == [True, False, False]
+        other = replace(PICKED, model="another")
+        asyncio.run(llm.call_llm(other, "p"))
+        assert "temperature" in bodies[3]  # another model still gets it first

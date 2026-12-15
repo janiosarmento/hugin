@@ -157,12 +157,19 @@ async def call_llm(
     return text
 
 
+TEMPERATURE = 0.3
 # Engines (by url) that refused the cached system block; they get a plain string
 _PLAIN_SYSTEM: set[str] = set()
+# (url, model) pairs that only take their default temperature (reasoning models)
+_DEFAULT_TEMPERATURE: set[tuple[str, str]] = set()
 
 
 def _refuses_cache_control(response: httpx.Response) -> bool:
     return response.status_code in (400, 422) and "cache_control" in response.text
+
+
+def _refuses_temperature(response: httpx.Response) -> bool:
+    return response.status_code in (400, 422) and "temperature" in response.text
 
 
 def _messages(prompt: str, system: str | None, cached: bool) -> list[dict]:
@@ -185,21 +192,25 @@ async def _call_api(engine: Engine, prompt: str, system: str | None) -> str:
     # The system prompt goes as a block marked for prompt caching (Anthropic
     # behind an OpenAI-style proxy uses it); providers that reject the field
     # (Cerebras) get it again as a plain string, and from then on.
+    # Models that only take their default temperature (OpenAI's reasoning
+    # models) get the call again without one, and from then on.
     cached = bool(system) and engine.url not in _PLAIN_SYSTEM
+    tuned = (engine.url, engine.model) not in _DEFAULT_TEMPERATURE
     async with httpx.AsyncClient(timeout=engine.timeout) as client:
         while True:
+            payload = {"model": engine.model, "messages": _messages(prompt, system, cached)}
+            if tuned:
+                payload["temperature"] = TEMPERATURE
             response = await client.post(
-                f"{engine.url}/chat/completions",
-                json={
-                    "model": engine.model,
-                    "messages": _messages(prompt, system, cached),
-                    "temperature": 0.3,
-                },
-                headers=headers,
+                f"{engine.url}/chat/completions", json=payload, headers=headers,
             )
             if cached and _refuses_cache_control(response):
                 _PLAIN_SYSTEM.add(engine.url)
                 cached = False
+                continue
+            if tuned and _refuses_temperature(response):
+                _DEFAULT_TEMPERATURE.add((engine.url, engine.model))
+                tuned = False
                 continue
             response.raise_for_status()
             break
